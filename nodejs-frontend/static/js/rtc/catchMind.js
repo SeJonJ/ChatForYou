@@ -363,7 +363,7 @@ const catchMind = {
             self.subject = self.replaceStr(data);
             const hasSelection = !!(self.title && self.subject);
             $('#readyBtn').prop('disabled', !hasSelection);
-            $('#startBtn').prop('disabled', !(hasSelection && self.isAllUserReady()));
+            $('#startBtn').prop('disabled', !self.canStartGame());
         });
 
         // game ready btn
@@ -766,12 +766,7 @@ const catchMind = {
         if (!this.isGameLeader) {
             $('#loadingUser').text('다른 참여자를 기다리는 중입니다. : ' + this.gameReadyUser + "/" + this.gameUserCount);
         } else {
-            if (this.isAllUserReady() && this.title && this.subject) {
-                $('#readyUser').text('모든 유저가 준비를 완료했습니다. 게임을 시작해주세요!');
-                $('#startBtn').attr('disabled', false);
-            } else {
-                $('#readyUser').text(this.gameReadyUser + "/" + this.gameUserCount);
-            }
+            this.updateGameStartControls();
         }
     },
     rejectGame: function () {
@@ -792,7 +787,7 @@ const catchMind = {
             // UI 초기화 (readyBtn 복원, startBtn 숨김)
             $('#readyBtn').show().prop('disabled', true);
             $('#exitBtn').show();
-            $('#startBtn').hide();
+            $('#startBtn').hide().prop('disabled', true);
             $('#readyUser').text('');
             $('#titleButtonContainer').empty();
             $('#subjectButtonContainer').empty();
@@ -800,13 +795,23 @@ const catchMind = {
         }
         
         if (this.isGameLeader) {
-            $('#readyUser').text(this.gameReadyUser + "/" + this.gameUserCount);
+            this.updateGameStartControls();
         } else {
             $('#loadingUser').text(this.gameReadyUser + "/" + this.gameUserCount);
         }
     },
     isAllUserReady: function () {
         return this.gameReadyUser === this.gameUserCount;
+    },
+    canStartGame: function () {
+        return Boolean(this.title && this.subject && this.gameReadyUser >= 2 && this.isAllUserReady());
+    },
+    updateGameStartControls: function () {
+        const canStart = this.canStartGame();
+        $('#startBtn').prop('disabled', !canStart);
+        $('#readyUser').text(canStart
+            ? '모든 유저가 준비를 완료했습니다. 게임을 시작해주세요!'
+            : this.gameReadyUser + "/" + this.gameUserCount);
     },
     participantGameStartEvent: function () { // 참여자의 게임 시작 이벤트
         this.resetRoundResolutionState();

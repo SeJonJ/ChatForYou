@@ -401,3 +401,54 @@ describe('실제 CatchMind 주제 조회 오류 이벤트', () => {
         assert.equal(f.toast.mock.calls.at(-1)[0].duration, 3000);
     });
 });
+
+describe('참가 응답 순서와 게임 시작', () => {
+    test.each(['ready-first', 'reject-first'])('3인 방에서 %s 순서로 두 명이 준비하면 시작할 수 있다', order => {
+        const f = fixture();
+        f.window.participants.third = {};
+        f.open();
+        f.titles();
+        f.chooseTitle();
+        f.subjects();
+        f.chooseSubject();
+        f.$('#readyBtn').trigger('click');
+        assert.equal(f.$('#startBtn').prop('disabled'), true);
+
+        const ready = () => f.game.addGameReady('other', 'peer', 'peer');
+        const reject = () => f.game.rejectGame();
+        const [first, last] = order === 'ready-first' ? [ready, reject] : [reject, ready];
+        first();
+        assert.equal(f.$('#startBtn').prop('disabled'), true);
+        last();
+
+        assert.equal(f.game.gameReadyUser, 2);
+        assert.equal(f.game.gameUserCount, 2);
+        assert.equal(f.$('#startBtn').prop('disabled'), false);
+        f.$('#startBtn').trigger('click');
+        assert.ok(f.requests.at(-1).url.endsWith('/catchmind/game_setting'));
+    });
+
+    test('나머지가 모두 거절하면 혼자서 시작할 수 없다', () => {
+        const f = fixture();
+        f.open();
+        f.titles();
+        f.chooseTitle();
+        f.subjects();
+        f.chooseSubject();
+        f.$('#readyBtn').trigger('click');
+        f.game.rejectGame();
+        assert.equal(f.game.gameUserCount, 1);
+        assert.equal(f.$('#startBtn').prop('disabled'), true);
+        assert.equal(f.game.isGameLeader, false);
+    });
+
+    test('거절 뒤 모두 준비 상태여도 주제 선택이 없으면 시작할 수 없다', () => {
+        const f = fixture();
+        f.game.isGameLeader = true;
+        f.game.gameUserCount = 3;
+        f.game.gameReadyUser = 2;
+        f.game.rejectGame();
+        assert.equal(f.game.isAllUserReady(), true);
+        assert.equal(f.$('#startBtn').prop('disabled'), true);
+    });
+});

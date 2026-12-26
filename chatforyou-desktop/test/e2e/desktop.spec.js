@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 const { test, expect } = require('@playwright/test');
 const { _electron: electron } = require('playwright');
 const { collectErrors, saveEvidence, newErrors } = require('../../../nodejs-frontend/test/e2e/support/evidence');
@@ -144,7 +145,7 @@ test.describe('macOS 데스크톱 기준선과 회귀', () => {
   });
 
   test('D5 실제 window.open 자식 창도 샌드박스·격리를 유지한다', async () => {
-    const target = 'file://' + path.join(appRoot, 'src/templates/login/chatlogin.html');
+    const target = pathToFileURL(path.join(appRoot, 'src/templates/login/chatlogin.html')).href;
     await page.evaluate(url => {
       const link = document.createElement('button');
       link.id = 'e2e-child-window'; link.textContent = '자식 창 검사';

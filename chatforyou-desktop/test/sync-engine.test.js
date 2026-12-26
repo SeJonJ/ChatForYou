@@ -100,3 +100,26 @@ test('실제 복사와 양쪽 파일 목록은 같은 3map·일반 실행 파일
     for (const relative of excluded) assert.equal(fs.existsSync(path.join(targetDir, relative)), false, relative);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('백업에서 롤백할 때 허용한 vendor map 3개를 복원한다', async () => {
+  const { root, targetDir, engine } = fixture();
+  try {
+    const ordinaryMap = 'static/js/application.js.map';
+    for (const relative of [...allowed, ordinaryMap]) {
+      const file = path.join(targetDir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, relative);
+    }
+
+    await engine.createBackup();
+    for (const relative of allowed) {
+      assert.equal(fs.readFileSync(path.join(engine.backupPath, relative), 'utf8'), relative);
+    }
+    await engine.rollback();
+
+    for (const relative of allowed) {
+      assert.equal(fs.readFileSync(path.join(targetDir, relative), 'utf8'), relative);
+    }
+    assert.equal(fs.existsSync(path.join(targetDir, ordinaryMap)), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
