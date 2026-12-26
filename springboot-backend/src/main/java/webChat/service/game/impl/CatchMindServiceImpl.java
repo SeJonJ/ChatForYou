@@ -10,6 +10,7 @@ import org.springframework.util.CollectionUtils;
 import webChat.config.CatchMindConfig;
 import webChat.exception.ChatForYouException;
 import webChat.exception.ErrorCode;
+import webChat.exception.ExternalApiHttpException;
 import webChat.model.game.*;
 import webChat.model.redis.DataType;
 import webChat.model.response.game.GameResultResponse;
@@ -70,7 +71,7 @@ public class CatchMindServiceImpl implements CatchMindService {
 
     /**
      * Python 추천 서버에서 대주제 목록을 조회한다.
-     * 실패 시 기본 대주제 목록으로 fallback 한다.
+     * 호출 제한은 전달하고, 그 외 실패 시 기본 대주제 목록으로 fallback 한다.
      *
      * @return CatchMind 대주제 목록
      */
@@ -82,6 +83,7 @@ public class CatchMindServiceImpl implements CatchMindService {
             log.info("titles :: {}",titles.toString());
             return titles;
         } catch (Exception e){ // 예외 발생 시 기본 리스트를 반환
+            rethrowRecommendationRateLimit(e);
             log.warn("Failed to fetch catchmind titles. Falling back to defaults.", e);
             titles = new GameTitles(TITLES_EX);
             return titles;
@@ -90,7 +92,7 @@ public class CatchMindServiceImpl implements CatchMindService {
 
     /**
      * 선택한 대주제를 기준으로 소주제 목록을 조회한다.
-     * 실패 시 기본 소주제 목록으로 fallback 한다.
+     * 호출 제한은 전달하고, 그 외 실패 시 기본 소주제 목록으로 fallback 한다.
      *
      * @param roomId 채팅방 ID
      * @param gameSubjects 현재 대주제 정보
@@ -116,6 +118,7 @@ public class CatchMindServiceImpl implements CatchMindService {
             redisService.updateChatRoom(kurentoRoom);
             return gameSubjects;
         } catch (Exception e){ // 예외 발생 시 기본 리스트를 반환
+            rethrowRecommendationRateLimit(e);
             log.warn("Failed to fetch catchmind subjects. Falling back to defaults: roomId={}", roomId, e);
             gameSubjects = GameSubjects.builder()
                     .title("게임")
@@ -393,6 +396,16 @@ public class CatchMindServiceImpl implements CatchMindService {
         int updatedScore = catchMindUser.getScore()+score;
         catchMindUser.setScore(updatedScore);
         log.info(">>>> Round Winner and Get Score!! => {} :: {}", catchMindUser.getNickName(), catchMindUser.getScore());
+    }
+
+    /** 추천 호출 제한을 공개 게임 오류로 전달한다. */
+    private static void rethrowRecommendationRateLimit(Exception exception) {
+        if (exception instanceof ExternalApiHttpException httpException && httpException.getHttpStatus() == 429) {
+            // 대체 목록으로 바꾸면 클라이언트가 추천 실패를 정상 응답으로 판단한다.
+            ErrorCode errorCode = "AI_QUOTA_EXCEEDED".equals(httpException.getUpstreamCode())
+                    ? ErrorCode.GAME_AI_QUOTA_EXCEEDED : ErrorCode.GAME_AI_RATE_LIMITED;
+            throw new ChatForYouException(errorCode);
+        }
     }
 
     private void setBeforeSubjects(GameSettingInfo gameSettingInfo, GameSubjects gameSubjects) {

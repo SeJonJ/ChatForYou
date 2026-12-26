@@ -269,11 +269,11 @@ function showConnectionFailModal(options) {
     const message = options?.message || '';
     const dismissible = options?.dismissible !== false;
 
-    modal.attr('data-backdrop', dismissible ? true : 'static');
-    modal.attr('data-keyboard', dismissible ? true : false);
+    modal.attr('data-bs-backdrop', dismissible ? true : 'static');
+    modal.attr('data-bs-keyboard', dismissible ? true : false);
     modal.find('.modal-title').text(title);
     modal.find('.modal-body p').html(formatModalMessage(message));
-    modal.find('.modal-header .close').toggle(dismissible);
+    modal.find('.modal-header .btn-close').toggle(dismissible);
     $('#reconnectButton')
         .text(options?.confirmText || '확인')
         .off('click')

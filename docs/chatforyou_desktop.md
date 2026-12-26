@@ -24,4 +24,6 @@
 - build-scripts 는 nodejs-frontend 의 src 파일을 빌드하는 폴더인데, 이곳을 수정하는 경우가 있다면 알리고, 어느 부분을 어떻게 수정해야하고, 왜 수정해야하는지 알려줘.
 - auto-update 는 자동 업데이트 관련 폴더인데, 이곳을 수정하는 경우가 있다면 알리고, 어느 부분을 어떻게 수정해야하고, 왜 수정해야하는지 알려줘.
 - frontend 개발 후 npm run sync 및 scss:build 를 실행하여 동기화 해줘. 단 에러가 발생한 경우 반드시 알려줘야해.
-- npm run sync 는 nodejs-frontend 를 Vite 로 빌드해(Node 22.13+, nodejs-frontend 의존성 설치 필요) 그 dist 를 src 로 옮긴다. 소스 트리를 그대로 복사하지 않는다.
+- npm run sync 는 nodejs-frontend 를 Vite 로 빌드해(Node 24.12.0 이상, 재현 기준 24.22.2, nodejs-frontend 의존성 설치 필요) 그 dist 를 src 로 옮긴다. 소스 트리를 그대로 복사하지 않는다.
+- Electron 45.2.3을 사용한다. Electron 42부터 npm ci는 바이너리를 내려받지 않으므로 스모크·E2E 전에 `npx --no-install install-electron`으로 준비할 수 있다. electron CLI의 첫 실행도 자동 다운로드를 지원하고, electron-builder는 패키징용 배포본을 별도로 받는다.
+- 지원 대상은 macOS 13 이상(x64·arm64)과 Windows 10/11 x64다. Electron 44부터 macOS 12 이하와 Windows 32비트(ia32) 지원이 종료됐다. Windows NSIS는 x64만 생성한다.

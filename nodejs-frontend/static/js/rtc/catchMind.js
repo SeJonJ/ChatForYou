@@ -255,6 +255,9 @@ const catchMind = {
             $('#nickName_ld').attr('disabled', true);
 
             if(!self.isGameParticipant) {
+                self.title = '';
+                self.subject = '';
+                $('#readyBtn, #startBtn').prop('disabled', true);
                 let $body = $('body');
                 spinnerOpt.initByOption(20, 15, 4.0, 'shrink', '#ffffff', '50%', '50%');
                 spinnerOpt.start($body);
@@ -287,16 +290,10 @@ const catchMind = {
                         // 생성된 버튼을 컨테이너에 추가
                         $titleButtonContainer.append(button);
                     });
-
-                    $('#startBtn').attr('disabled', false);
                 };
 
                 let errorCallback = function (data) {
-                    self.preventGameEvent();
-                    let result = data?.responseJSON;
-                    console.error("error :: ", result);
-                    self.showToast(result?.message || '게임 제목을 불러오지 못했습니다.');
-                    spinnerOpt.stop();
+                    self.handleTopicLoadError(data, true);
                     return false;
                 };
 
@@ -308,6 +305,9 @@ const catchMind = {
 
             let $subjectButtonContainer = $('#subjectButtonContainer');
             let $titleButtonContainer = $('#titleButtonContainer');
+            self.subject = '';
+            $subjectButtonContainer.empty();
+            $('#readyBtn, #startBtn').prop('disabled', true);
             $titleButtonContainer.addClass('d-none');
             $subjectButtonContainer.removeClass('d-none');
 
@@ -343,12 +343,10 @@ const catchMind = {
                     // 생성된 버튼을 컨테이너에 추가
                     $subjectButtonContainer.append(button);
                 });
-                $('#readyBtn').prop('disabled', false);
             };
 
-            let errorCallback = function () {
-                // 스피너 중지
-                spinnerOpt.stop();
+            let errorCallback = function (error) {
+                self.handleTopicLoadError(error, false);
             };
 
             ajaxToJson(url, 'POST', true, data, successCallback, errorCallback);
@@ -363,6 +361,9 @@ const catchMind = {
             // self.subject = $(this).attr('data-subject');
             let data = $(this).attr('data-subject');
             self.subject = self.replaceStr(data);
+            const hasSelection = !!(self.title && self.subject);
+            $('#readyBtn').prop('disabled', !hasSelection);
+            $('#startBtn').prop('disabled', !self.canStartGame());
         });
 
         // game ready btn
@@ -765,12 +766,7 @@ const catchMind = {
         if (!this.isGameLeader) {
             $('#loadingUser').text('다른 참여자를 기다리는 중입니다. : ' + this.gameReadyUser + "/" + this.gameUserCount);
         } else {
-            if (this.isAllUserReady() && !this.subject) {
-                $('#readyUser').text('모든 유저가 준비를 완료했습니다. 게임을 시작해주세요!');
-                $('#startBtn').attr('disabled', false);
-            } else {
-                $('#readyUser').text(this.gameReadyUser + "/" + this.gameUserCount);
-            }
+            this.updateGameStartControls();
         }
     },
     rejectGame: function () {
@@ -791,7 +787,7 @@ const catchMind = {
             // UI 초기화 (readyBtn 복원, startBtn 숨김)
             $('#readyBtn').show().prop('disabled', true);
             $('#exitBtn').show();
-            $('#startBtn').hide();
+            $('#startBtn').hide().prop('disabled', true);
             $('#readyUser').text('');
             $('#titleButtonContainer').empty();
             $('#subjectButtonContainer').empty();
@@ -799,13 +795,23 @@ const catchMind = {
         }
         
         if (this.isGameLeader) {
-            $('#readyUser').text(this.gameReadyUser + "/" + this.gameUserCount);
+            this.updateGameStartControls();
         } else {
             $('#loadingUser').text(this.gameReadyUser + "/" + this.gameUserCount);
         }
     },
     isAllUserReady: function () {
         return this.gameReadyUser === this.gameUserCount;
+    },
+    canStartGame: function () {
+        return Boolean(this.title && this.subject && this.gameReadyUser >= 2 && this.isAllUserReady());
+    },
+    updateGameStartControls: function () {
+        const canStart = this.canStartGame();
+        $('#startBtn').prop('disabled', !canStart);
+        $('#readyUser').text(canStart
+            ? '모든 유저가 준비를 완료했습니다. 게임을 시작해주세요!'
+            : this.gameReadyUser + "/" + this.gameUserCount);
     },
     participantGameStartEvent: function () { // 참여자의 게임 시작 이벤트
         this.resetRoundResolutionState();
@@ -959,10 +965,44 @@ const catchMind = {
             }
         }
     },
-    showToast: function (text) {
+    /**
+     * 주제 조회 실패의 선택 상태를 정리하고 안전한 안내를 표시한다.
+     * @param {object} error AJAX 오류. 서버 문자열은 표시하거나 기록하지 않는다.
+     * @param {boolean} isTitleRequest 제목 실패면 이전 제목 버튼도 제거한다.
+     */
+    handleTopicLoadError: function (error, isTitleRequest) {
+        spinnerOpt.stop();
+        this.title = '';
+        this.subject = '';
+        $('.title-btn, .subject-btn').removeClass('active');
+        $('#subjectButtonContainer').empty().addClass('d-none');
+        const $titleButtonContainer = $('#titleButtonContainer');
+        $titleButtonContainer.removeClass('d-none');
+        if (isTitleRequest) $titleButtonContainer.empty();
+        $('#readyBtn, #startBtn').prop('disabled', true);
+
+        if (error?.status === 429) {
+            // 이전 라운드가 숨긴 닫기 버튼을 복구해 주제 선택을 다시 시도할 수 있게 한다.
+            if (!this.isGameParticipant && !this.isGameStart) {
+                $('#exitBtn').show();
+            }
+            if (error.responseJSON?.code === 'G002') {
+                this.showToast('개발자의 API 사용 한도가 소진되어 게임을 실행할 수 없습니다. 죄송합니다.', 6000);
+            } else {
+                this.showToast('요청이 일시적으로 제한되어 게임을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+            }
+        } else if (isTitleRequest) {
+            this.preventGameEvent();
+            const message = error?.responseJSON?.code === 'G001'
+                ? '이미 게임을 플레이하셨기에 더 이상 게임을 실행할 수 없습니다.'
+                : '게임 제목을 불러오지 못했습니다.';
+            this.showToast(message);
+        }
+    },
+    showToast: function (text, duration = 3000) {
         Toastify({
             text: text,
-            duration: 3000,
+            duration: duration,
             // destination: "",
             newWindow: true,
             close: true,

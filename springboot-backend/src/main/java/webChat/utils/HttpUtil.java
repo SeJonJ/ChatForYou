@@ -1,10 +1,14 @@
 package webChat.utils;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.HttpResponse;
 import webChat.exception.ChatForYouException;
 import webChat.exception.ErrorCode;
+import webChat.exception.ExternalApiHttpException;
 import org.apache.http.client.HttpClient;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
@@ -19,15 +23,20 @@ import org.springframework.web.util.UriComponentsBuilder;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
+import java.io.IOException;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 @Slf4j
 public class HttpUtil {
 
     private static HttpClient httpClient = createHttpClient();
     private static ObjectMapper objectMapper = new ObjectMapper();
+    private static final ObjectReader RATE_LIMIT_BODY_READER = objectMapper.reader()
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     // SSL 검증을 우회하는 HttpClient 생성
     private static HttpClient createHttpClient() {
@@ -109,10 +118,14 @@ public class HttpUtil {
 
             HttpResponse response = httpClient.execute(httpGet);
 
+            int statusCode = response.getStatusLine().getStatusCode();
+            if (statusCode == 429) {
+                throw new ExternalApiHttpException(statusCode, readRateLimitCode(response));
+            }
+
             log.debug("GET Request URL: {}", httpGet.getURI());
             log.debug("GET Request Headers: {}", Arrays.toString(httpGet.getAllHeaders()));
 
-            int statusCode = response.getStatusLine().getStatusCode();
             String responseBody = EntityUtils.toString(response.getEntity());
 
             if (statusCode >= 400) {
@@ -162,11 +175,15 @@ public class HttpUtil {
 
             HttpResponse response = httpClient.execute(httpPost);
 
+            int statusCode = response.getStatusLine().getStatusCode();
+            if (statusCode == 429) {
+                throw new ExternalApiHttpException(statusCode, readRateLimitCode(response));
+            }
+
             log.debug("POST Request URL: {}", httpPost.getURI());
             log.debug("POST Request Headers: {}", Arrays.toString(httpPost.getAllHeaders()));
             log.debug("POST Request Body: {}", requestBody);
 
-            int statusCode = response.getStatusLine().getStatusCode();
             String responseBody = EntityUtils.toString(response.getEntity());
 
             if (statusCode >= 400) {
@@ -183,5 +200,25 @@ public class HttpUtil {
             log.error("POST 요청 처리 실패: url={}", url, e);
             throw new ChatForYouException(ErrorCode.EXTERNAL_API_ERROR, "POST 요청 처리 실패: " + url, e);
         }
+    }
+
+    private static String readRateLimitCode(HttpResponse response) {
+        // A 429 must not leak the provider body through detail, headers, or logs.
+        if (Objects.nonNull(response.getEntity())) {
+            try {
+                JsonNode code = Optional.ofNullable(RATE_LIMIT_BODY_READER.readTree(EntityUtils.toString(response.getEntity())))
+                        .map(body -> body.get("code"))
+                        .orElse(null);
+                if (Objects.nonNull(code) && code.isTextual()) {
+                    String value = code.textValue();
+                    if ("AI_QUOTA_EXCEEDED".equals(value) || "AI_RATE_LIMITED".equals(value)) {
+                        return value;
+                    }
+                }
+            } catch (IOException | IllegalArgumentException ignored) {
+                // Missing or malformed codes remain a neutral rate-limit failure.
+            }
+        }
+        return null;
     }
 }

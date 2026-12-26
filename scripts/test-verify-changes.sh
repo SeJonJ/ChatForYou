@@ -170,5 +170,101 @@ with_repo "url_prefix_template_block" case_url_prefix_template_block
 with_repo "url_prefix_ok" case_url_prefix_ok
 
 echo ""
+
+# 삭제 증거 회귀: 모든 저장소/변형은 전용 임시 fixture 안에서만 만든다.
+fixture_commit_tree() {
+    local dir="$1" tree parent commit
+    tree="$(git -C "$dir" write-tree)"
+    parent="$(git -C "$dir" rev-parse --verify HEAD 2>/dev/null || true)"
+    if [ -n "$parent" ]; then
+        commit="$(printf 'fixture transition\n' | git -C "$dir" commit-tree "$tree" -p "$parent")"
+    else
+        commit="$(printf 'fixture initial\n' | git -C "$dir" commit-tree "$tree")"
+    fi
+    git -C "$dir" update-ref HEAD "$commit"
+}
+
+case_git_deletion() (
+    local kind="$1" tmp="$2" file new base out rc expected=0
+    trap 'rm -rf "$tmp"' EXIT INT TERM
+    file="$tmp/nodejs-frontend/static/js/app.js"
+    new="$tmp/nodejs-frontend/static/js/renamed.js"
+    mkdir -p "$tmp/scripts"
+    # 변경 파일 node --check만 고립시킨다. baseline/ESLint 자체는 별도 기존 회귀가 담당한다.
+    printf '#!/bin/bash\nexit 0\n' > "$tmp/scripts/verify-frontend-syntax.sh"
+    printf '#!/bin/bash\nexit 0\n' > "$tmp/scripts/verify-frontend-lint.sh"
+    git -C "$tmp" add scripts
+    fixture_commit_tree "$tmp"
+    base="$(git -C "$tmp" rev-parse HEAD)"
+    local options=(--level L3)
+    case "$kind" in
+        unstaged_delete) rm "$file" ;;
+        staged_delete) git -C "$tmp" rm -q -- nodejs-frontend/static/js/app.js ;;
+        committed_delete)
+            git -C "$tmp" rm -q -- nodejs-frontend/static/js/app.js
+            fixture_commit_tree "$tmp"; options+=(--base "$base") ;;
+        unstaged_rename) mv "$file" "$new" ;;
+        staged_rename) git -C "$tmp" mv -- nodejs-frontend/static/js/app.js nodejs-frontend/static/js/renamed.js ;;
+        committed_rename)
+            git -C "$tmp" mv -- nodejs-frontend/static/js/app.js nodejs-frontend/static/js/renamed.js
+            fixture_commit_tree "$tmp"; options+=(--base "$base") ;;
+        unstaged_rename_invalid)
+            mv "$file" "$new"; printf 'function broken( {\n' > "$new"; expected=2 ;;
+        staged_rename_invalid|committed_rename_invalid)
+            git -C "$tmp" mv -- nodejs-frontend/static/js/app.js nodejs-frontend/static/js/renamed.js
+            printf 'function broken( {\n' > "$new"; git -C "$tmp" add -- nodejs-frontend/static/js/renamed.js
+            if [ "$kind" = committed_rename_invalid ]; then
+                fixture_commit_tree "$tmp"; options+=(--base "$base")
+            fi
+            expected=2 ;;
+        live_invalid|staged_modified_invalid)
+            printf 'function broken( {\n' > "$file"; expected=2
+            [ "$kind" != staged_modified_invalid ] || git -C "$tmp" add -- nodejs-frontend/static/js/app.js ;;
+        untracked_invalid|staged_added_invalid|added_then_missing)
+            printf 'function broken( {\n' > "$new"; expected=2
+            if [ "$kind" != untracked_invalid ]; then git -C "$tmp" add -- nodejs-frontend/static/js/renamed.js; fi
+            [ "$kind" != added_then_missing ] || rm "$new" ;;
+        modified_then_missing)
+            printf 'console.log("modified");\n' >> "$file"
+            git -C "$tmp" add -- nodejs-frontend/static/js/app.js; rm "$file"; expected=2 ;;
+        renamed_new_missing)
+            git -C "$tmp" mv -- nodejs-frontend/static/js/app.js nodejs-frontend/static/js/renamed.js
+            rm "$new"; expected=2 ;;
+        staged_delete_recreated_invalid|committed_delete_recreated_invalid)
+            git -C "$tmp" rm -q -- nodejs-frontend/static/js/app.js
+            if [ "$kind" = committed_delete_recreated_invalid ]; then
+                fixture_commit_tree "$tmp"; options+=(--base "$base")
+            fi
+            mkdir -p "$(dirname "$file")"
+            printf 'function broken( {\n' > "$file"; expected=2 ;;
+        space_delete)
+            file="$tmp/nodejs-frontend/static/js/source space.js"
+            printf 'console.log("space");\n' > "$file"; git -C "$tmp" add -- nodejs-frontend/static/js
+            fixture_commit_tree "$tmp"; rm "$file" ;;
+        literal_missing_with_neighbor_delete)
+            printf 'console.log("neighbor");\n' > "$tmp/nodejs-frontend/static/js/match1.js"
+            git -C "$tmp" add -- nodejs-frontend/static/js/match1.js; fixture_commit_tree "$tmp"
+            printf 'console.log("new");\n' > "$tmp/nodejs-frontend/static/js/match[1].js"
+            git -C "$tmp" add -- 'nodejs-frontend/static/js/match[1].js'
+            rm "$tmp/nodejs-frontend/static/js/match1.js" "$tmp/nodejs-frontend/static/js/match[1].js"; expected=2 ;;
+        live_valid) printf 'console.log("modified");\n' >> "$file" ;;
+    esac
+    out=$(CODEX_PROJECT_ROOT="$tmp" bash "$SCRIPT" "${options[@]}" 2>&1); rc=$?
+    if [ "$rc" -eq "$expected" ]; then return 0; fi
+    printf '%s\n' "${kind}: exit $rc (expected $expected)" "${out:0:400}"
+    return 1
+)
+
+for deletion_case in unstaged_delete staged_delete committed_delete unstaged_rename staged_rename committed_rename \
+    unstaged_rename_invalid staged_rename_invalid committed_rename_invalid live_invalid staged_modified_invalid \
+    untracked_invalid staged_added_invalid added_then_missing modified_then_missing renamed_new_missing \
+    staged_delete_recreated_invalid committed_delete_recreated_invalid space_delete literal_missing_with_neighbor_delete live_valid; do
+    if with_repo "$deletion_case" case_git_deletion "$deletion_case"; then
+        record_pass "git_deleted_${deletion_case}"
+    else
+        record_fail "git_deleted_${deletion_case}" "unexpected gate result"
+    fi
+done
+
 echo "=== verify-changes smoke: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]

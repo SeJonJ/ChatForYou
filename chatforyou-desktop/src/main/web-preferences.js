@@ -7,6 +7,7 @@ const path = require('path');
  */
 function createMainWebPreferences() {
     return {
+        sandbox: true,
         nodeIntegration: false,
         contextIsolation: true,
         enableRemoteModule: false,

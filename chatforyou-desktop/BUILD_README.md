@@ -6,6 +6,18 @@
 
 ChatForYou Desktop은 Node.js 웹 앱을 Electron 데스크톱 앱으로 변환하는 자동화된 빌드 시스템을 제공합니다.
 
+- 개발·빌드에는 Node.js **24.12.0 이상**이 필요하며, 재현 기준은 프론트 `.nvmrc`와 같은 **24.22.2**다. 릴리즈 CI는 Node 24를 사용한다.
+- Electron **45.2.3**, electron-builder **26.18 이상**, electron-updater **6.8.11**을 사용한다. 실제 설치 버전은 잠금 파일이 정한다.
+- macOS는 **13 이상**, Intel(x64)·Apple Silicon(arm64) DMG를 만든다. Electron 44부터 macOS 12 이하 지원이 끝났다.
+- Windows는 **10/11 64비트(x64) NSIS**만 만든다. Electron 44부터 ia32 배포가 없어 32비트 설치 파일을 만들지 않는다.
+- Electron 42부터 `npm ci`는 개발용 바이너리를 내려받지 않는다. 앱 첫 실행의 자동 다운로드에 앞서 준비하려면 데스크톱 폴더에서 `npx --no-install install-electron`을 실행한다. electron-builder는 패키징용 배포본을 별도로 확보한다.
+
+### 빌드 의존성 보안 보정
+
+`app-builder-lib@26.18.0`과 그 하위 `@electron/universal@2.0.3`의 `minimatch`만 11.0.5로 override한다. 두 소비 경로가 쓰던 10.x·9.x는 [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)의 glob 패턴 증폭 DoS 영향 범위이며 수정 버전은 11.0.1 이상이다. 다른 의존성의 minimatch 3.x·5.x 등은 강제 교체하지 않는다. 상위 패키지가 수정된 범위를 채택하면 override를 제거하고 API·실제 패키징·의존성 검사를 다시 확인한다. 이 보정은 빌드 도구에만 적용되며 앱 실행 기능을 바꾸지 않는다.
+
+Vite가 공급한 jQuery·Bootstrap의 source map 3개는 동기화 엔진이 정확한 경로로 허용한다. 기존 `*.map` 제외 때문에 실행 파일만 동기화되고 개발자 도구에서 map을 찾지 못하는 상황을 막는다. 다른 source map과 임시 파일의 제외는 유지하고, 동기화 산출물은 손으로 보충하지 않는다.
+
 ## 🚀 빌드 스크립트 목록
 
 ### 📦 실행 및 개발
@@ -68,8 +80,8 @@ npm run build
 4. **Electron 빌드** - 플랫폼별 실행 파일 생성
 
 **빌드 결과:**
-- **macOS**: `dist/ChatForYou-1.0.0-arm64.dmg`
-- **Windows**: `dist/ChatForYou-Setup-1.0.0.exe`
+- **macOS**: `dist/ChatForYou-<버전>.dmg`(x64), `dist/ChatForYou-<버전>-arm64.dmg`
+- **Windows**: `dist/ChatForYou-Setup-<버전>.exe`(x64 NSIS)
 
 ## 🔧 경로 변환 시스템 (Path Converter)
 
@@ -196,9 +208,10 @@ updaterCacheDirName: chatforyou-updater
 
 ### 일반 개발
 ```bash
-# 1. 의존성 설치 (동기화가 nodejs-frontend 를 Vite 로 빌드하므로 양쪽 다 필요하다. Node 22.13+)
-npm install
-(cd ../nodejs-frontend && npm install)
+# 1. 의존성 설치 (Node 24.12.0 이상, 재현 기준 24.22.2. 양쪽 의존성이 필요하다)
+npm ci
+(cd ../nodejs-frontend && npm ci)
+npx --no-install install-electron
 
 # 2. 개발 모드 실행
 npm run dev

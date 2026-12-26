@@ -1,0 +1,5 @@
+# 로그인 상태와 Playwright 증거는 로컬에만 보관한다.
+/test/e2e/.auth/
+/test-results/
+/playwright-report/
+/blob-report/

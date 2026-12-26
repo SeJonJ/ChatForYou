@@ -26,13 +26,16 @@ const frontendRoot = path.resolve(import.meta.dirname, '..');
  * 여기 없는 이름이 필요해지면 그 페이지가 라이브러리를 실제로 로드하는지 다시 확인해야 한다.
  */
 const CDN_GLOBALS = {
-    'https://code.jquery.com/jquery-3.6.1.min.js': ['$', 'jQuery'],
-    'https://cdn.jsdelivr.net/npm/bootstrap@5.2.0/dist/js/bootstrap.bundle.min.js': ['bootstrap'],
     'https://cdn.jsdelivr.net/npm/toastify-js': ['Toastify'],
     'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js': ['QRCode'],
     'https://www.gstatic.com/firebasejs/8.6.5/firebase-app.js': ['firebase'],
     'https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js': ['firebase'],
     'https://www.gstatic.com/firebasejs/ui/6.0.2/firebase-ui-auth.js': ['firebaseui'],
+};
+
+const LOCAL_LIBRARY_GLOBALS = {
+    'static/vendor/jquery/jquery.min.js': ['$', 'jQuery'],
+    'static/vendor/bootstrap/js/bootstrap.bundle.min.js': ['bootstrap'],
 };
 
 /**
@@ -50,6 +53,8 @@ const ENTRY_PAGES = [
     { html: 'templates/login/qr/qrlogin.html', module: 'static/js/login/qr/qrlogin.js' },
     { html: 'templates/login/qr/qrscan.html', module: 'static/js/login/qr/qrscan.js' },
 ];
+
+const LIBRARY_PAGES = [...ENTRY_PAGES.map(page => page.html), 'templates/room/kurentoroom.html'];
 
 /** HTML 의 <script src> 를 등장 순서대로 뽑는다. type="module" 은 전환 스크립트라 제외한다. */
 function readClassicScriptSources(htmlPath) {
@@ -148,7 +153,8 @@ describe('엔트리 페이지의 과도기 전역', () => {
                         provided.add(name);
                     }
                 } else {
-                    for (const name of collectScriptGlobals(resolveLocalScriptPath(src))) {
+                    const localPath = resolveLocalScriptPath(src);
+                    for (const name of LOCAL_LIBRARY_GLOBALS[localPath] || collectScriptGlobals(localPath)) {
                         provided.add(name);
                     }
                 }
@@ -176,6 +182,47 @@ describe('엔트리 페이지의 과도기 전역', () => {
             assert.match(moduleTags[0], /\bsrc=/, `${page.html} 의 모듈 스크립트는 외부 파일이어야 한다`);
             assert.doesNotMatch(moduleTags[0], /\basync\b/, `${page.html} 의 모듈 스크립트에 async 가 붙으면 순서가 깨진다`);
         }
+    });
+
+    for (const htmlPath of LIBRARY_PAGES) {
+        test(`${htmlPath} 은 런타임 로컬 라이브러리를 올바른 순서로 로드한다`, () => {
+            const html = fs.readFileSync(path.join(frontendRoot, htmlPath), 'utf8');
+            const page = new DOMParser().parseFromString(html, 'text/html');
+            const scripts = [...page.querySelectorAll('script[src]')].map(tag => tag.getAttribute('src'));
+            const styles = [...page.querySelectorAll('link[rel="stylesheet"]')].map(tag => tag.getAttribute('href'));
+            const jq = 'static/vendor/jquery/jquery.min.js';
+            const bundle = 'static/vendor/bootstrap/js/bootstrap.bundle.min.js';
+            const css = 'static/vendor/bootstrap/css/bootstrap.min.css';
+            assert.equal(scripts.filter(src => src === jq).length, 1);
+            assert.equal(page.body.hasAttribute('data-bs-no-jquery'), false);
+            for (const resource of [...scripts, ...styles]) {
+                if (/^https?:/.test(resource)) {
+                    const pathname = new URL(resource).pathname;
+                    assert.doesNotMatch(pathname, /\/(?:jquery|bootstrap|popper)(?:[-.@][^/]*)?(?:\/|$)|\/@popperjs\//i, `관리 라이브러리를 CDN 에서 로드한다: ${resource}`);
+                }
+            }
+            const usesBootstrap = !htmlPath.includes('/login/qr/');
+            if (usesBootstrap) {
+                assert.equal(scripts.filter(src => src === bundle).length, 1);
+                assert.ok(scripts.indexOf(jq) < scripts.indexOf(bundle));
+                assert.equal(styles.filter(src => src === css).length, 1);
+                assert.equal(styles[0], css, 'Bootstrap CSS 는 앱 CSS 보다 먼저 로드해야 한다');
+            } else {
+                assert.ok(!scripts.some(src => /bootstrap|popper/i.test(src)));
+                assert.ok(!styles.some(src => /bootstrap/i.test(src)));
+            }
+            const base = new URL(page.querySelector('base').getAttribute('href'), 'http://localhost:3000');
+            for (const resource of [jq, ...(usesBootstrap ? [bundle, css] : [])]) {
+                assert.equal(new URL(resource, base).pathname, '/chatforyou/' + resource);
+            }
+        });
+    }
+
+    test('비밀번호 표시 플러그인의 고유 data-toggle 속성을 유지한다', () => {
+        const html = fs.readFileSync(path.join(frontendRoot, 'templates/popup/room_popup.html'), 'utf8');
+        const page = new DOMParser().parseFromString(html, 'text/html');
+        assert.equal(page.querySelector('#modalRoomPwd').getAttribute('data-toggle'), 'password');
+        assert.equal(page.querySelector('#modalRoomPwd').hasAttribute('data-bs-toggle'), false);
     });
 
     test('전환 모듈은 설정 전역을 직접 읽지 않고 접근 모듈만 거친다', () => {
