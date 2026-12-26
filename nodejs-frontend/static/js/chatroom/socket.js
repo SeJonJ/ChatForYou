@@ -1,12 +1,5 @@
 'use strict';
 
-// document.write("<script src='jquery-3.6.1.js'></script>")
-document.write("<script\n" +
-    "  src=\"https://code.jquery.com/jquery-3.6.1.min.js\"\n" +
-    "  integrity=\"sha256-o88AwQnZB+VDvE9tvIXrMQaPlFFSUTR+nldQm1LuPXQ=\"\n" +
-    "  crossorigin=\"anonymous\"></script>")
-
-
 var usernamePage = document.querySelector('#username-page');
 var chatPage = document.querySelector('#chat-page');
 var usernameForm = document.querySelector('#usernameForm');

@@ -3,12 +3,10 @@
 <head>
     <base href="/chatforyou/">
     <meta charset="utf-8">
-    <!-- jQuery first, then Popper.js, then Bootstrap JS -->
-    <script src="https://code.jquery.com/jquery-3.6.1.min.js"
-        integrity="sha256-o88AwQnZB+VDvE9tvIXrMQaPlFFSUTR+nldQm1LuPXQ=" crossorigin="anonymous"></script>
-    <link href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" rel="stylesheet" />
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.16.0/umd/popper.min.js"></script>
+    <!-- jQuery 플러그인이 Bootstrap 인터페이스를 쓰므로 이 순서를 유지한다. -->
+    <script src="static/vendor/jquery/jquery.min.js"></script>
+    <link href="static/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
+    <script src="static/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&amp;display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
 
@@ -66,7 +64,7 @@
                         <img src="images/webrtc/recording/record-stop-disabled.svg" class="col-md-1" width="24px"
                             height="24px" alt="" id="recordingStopBtn" data-flag="false" title="녹화 중지">
                         <img src="images/webrtc/setting.svg" class="col-md-1" width="24px" height="24px"
-                            id="userSetting" alt="userSetting" data-toggle="modal" data-target="#userSettingsModal">
+                            id="userSetting" alt="userSetting" data-bs-toggle="modal" data-bs-target="#userSettingsModal">
                     </div>
                 </div>
                 <div class="col-lg-12 mb-3">
@@ -126,7 +124,7 @@
     </div>
 
     <div class="floating-game-canvas">
-        <button type="button" data-toggle="modal" data-target="#subjectModal">
+        <button type="button" data-bs-toggle="modal" data-bs-target="#subjectModal">
             <img src="images/canvas-paint-svgrepo-com.svg" width="25px" height="25px" alt="">
         </button>
     </div>
@@ -208,16 +206,14 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="userSettingsModalLabel">유저 설정</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <!-- 여기에 participants 내용이 들어갈 예정 -->
                 <ul id="participantsList" class="list-group"></ul>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">닫기</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
             </div>
         </div>
     </div>
@@ -229,9 +225,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">연결 실패</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <p> 서버와의 연결 불안정으로 인해 연결이 종료되었습니다.<br>
@@ -246,7 +240,7 @@
 </div>
 
 <!-- 새로고침 재연결 모달 -->
-<div class="modal" tabindex="-1" role="dialog" id="reconnectModal" data-backdrop="static" data-keyboard="false">
+<div class="modal" tabindex="-1" role="dialog" id="reconnectModal" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
@@ -264,7 +258,7 @@
 </div>
 
 <!-- catchMind Canvas Modal -->
-<div id="catchMindCanvas" class="modal" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false">
+<div id="catchMindCanvas" class="modal" tabindex="-1" role="dialog" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header catchmind-header">
@@ -297,7 +291,7 @@
 
 <!-- game subject modal -->
 <div class="modal fade" id="subjectModal" tabindex="-1" role="dialog" aria-labelledby="subjectModalLabel"
-    aria-hidden="true" data-backdrop="static" data-keyboard="false">
+    aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <!-- 모달 헤더 -->
@@ -312,11 +306,11 @@
             <!-- 탭 메뉴 -->
             <ul class="nav nav-tabs" id="myTab" role="tablist">
                 <li class="nav-item">
-                    <a class="nav-link active" id="gameSubject-tab" data-toggle="tab" href="#gameSubject" role="tab"
+                    <a class="nav-link active" id="gameSubject-tab" data-bs-toggle="tab" href="#gameSubject" role="tab"
                         aria-controls="gameSubject" aria-selected="true">주제 선택</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" id="gameTip-tab" data-toggle="tab" href="#gameTip" role="tab"
+                    <a class="nav-link" id="gameTip-tab" data-bs-toggle="tab" href="#gameTip" role="tab"
                         aria-controls="gameTip" aria-selected="false">게임 방법 & 팁</a>
                 </li>
             </ul>
@@ -361,7 +355,7 @@
 
             <!-- 모달 푸터 -->
             <div class="modal-footer">
-                <button class='start-btn' id="exitBtn" data-dismiss="modal">EXIT</button>
+                <button class='start-btn' id="exitBtn" data-bs-dismiss="modal">EXIT</button>
                 <button class='start-btn' id="readyBtn" disabled>GAME READY</button>
                 <!-- 로딩 인디케이터 숨김 처리 -->
                 <div id="loadingIndicator" style="display: none;">
@@ -381,9 +375,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">게임 참여 요청</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <p>게임에 참여하시겠습니까?</p>
@@ -391,7 +383,7 @@
                     placeholder="게임에 참여하기 위한 닉네임을 입력해주세요.">
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" id="rejectGameRequest" data-dismiss="modal">아니오</button>
+                <button type="button" class="btn btn-secondary" id="rejectGameRequest" data-bs-dismiss="modal">아니오</button>
                 <button type="button" class="btn btn-primary" id="acceptGameRequest">예</button>
             </div>
         </div>
@@ -405,10 +397,8 @@
             <div class="modal-header">
                 <h5 class="modal-title" id="gameResultsModalLabel">게임 결과</h5>
                 <!-- 게임 라운드 수 표시 -->
-                <span id="totalGameRounds" class="ml-auto"></span>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <span id="totalGameRounds" class="ms-auto"></span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <ul id="gameResultsList" class="list-group">
@@ -417,11 +407,11 @@
                 <!-- Language Tabs -->
                 <ul class="nav nav-tabs" id="languageTabs" role="tablist">
                     <li class="nav-item">
-                        <a class="nav-link active" id="korean-tab" data-toggle="tab" href="#korean-feedback" role="tab"
+                        <a class="nav-link active" id="korean-tab" data-bs-toggle="tab" href="#korean-feedback" role="tab"
                             aria-controls="korean" aria-selected="true">한국어</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" id="english-tab" data-toggle="tab" href="#english-feedback" role="tab"
+                        <a class="nav-link" id="english-tab" data-bs-toggle="tab" href="#english-feedback" role="tab"
                             aria-controls="english" aria-selected="false">English</a>
                     </li>
                 </ul>
@@ -450,7 +440,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -462,16 +452,14 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">정답 입력</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <input type="text" class="form-control" id="userAnswer" placeholder="여기에 정답을 입력하세요">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="submitAnswer">제출</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">닫기</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
             </div>
         </div>
     </div>

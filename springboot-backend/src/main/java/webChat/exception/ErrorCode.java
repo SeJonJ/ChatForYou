@@ -34,6 +34,8 @@ public enum ErrorCode {
 
     // Game
     GAME_ALREADY_PLAYED(HttpStatus.BAD_REQUEST, "G001", "이미 게임을 플레이하셨기에 더 이상 게임을 실행할 수 없습니다."),
+    GAME_AI_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "G002", "개발자의 API 사용 한도가 소진되어 게임을 실행할 수 없습니다. 죄송합니다."),
+    GAME_AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "G003", "요청이 일시적으로 제한되어 게임을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요."),
 
     // Kurento Recording
     ALREADY_RECORDING(HttpStatus.BAD_REQUEST, "K001", "현재 방에서 이미 녹화가 진행중입니다."),

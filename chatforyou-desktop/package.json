@@ -17,6 +17,7 @@
     "dev": "node build-scripts/build.js --mode dev --env local --dev",
     "test:update": "node auto-update/test-update.js test",
     "test:update:force": "npm run start -- --force-dev-update",
+    "test:e2e": "playwright test --config test/e2e/playwright.config.js",
     "sync": "node build-scripts/sync-frontend.js",
     "sync:verbose": "node build-scripts/sync-frontend.js --verbose",
     "sync:prod": "node build-scripts/sync-frontend.js --env prod",
@@ -43,11 +44,12 @@
   "author": "sejon",
   "license": "by-nc-sa 4.0",
   "devDependencies": {
+    "@playwright/test": "1.65.0",
     "@electron/fuses": "^1.8.0",
-    "electron": "^39.8.10",
-    "electron-builder": "^24.0.0",
+    "electron": "45.2.3",
+    "electron-builder": "^26.18.0",
     "sass": "^1.89.2",
-    "rimraf": "^5.0.0",
+    "rimraf": "^6.1.4",
     "commander": "^11.0.0",
     "chokidar": "^3.5.3"
   },
@@ -107,8 +109,7 @@
       "target": {
         "target": "nsis",
         "arch": [
-          "x64",
-          "ia32"
+          "x64"
         ]
       },
       "icon": "src/static/images/logo/chatforyou_logo.ico",
@@ -133,6 +134,14 @@
   },
   "dependencies": {
     "electron-log": "^5.4.1",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "6.8.11"
+  },
+  "overrides": {
+    "app-builder-lib@26.18.0": {
+      "minimatch": "11.0.5",
+      "@electron/universal@2.0.3": {
+        "minimatch": "11.0.5"
+      }
+    }
   }
 }

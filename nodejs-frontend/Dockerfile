@@ -1,4 +1,4 @@
-FROM node:22-alpine AS builder
+FROM node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ COPY . .
 RUN npm run prod
 RUN npm run build
 
-FROM node:22-alpine AS runtime
+FROM node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS runtime
 WORKDIR /app
 # server.js 는 Node 내장 모듈만 쓰므로 런타임에 node_modules 가 필요 없다.
 COPY --from=builder /app/dist ./dist

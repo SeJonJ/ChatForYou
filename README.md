@@ -127,7 +127,7 @@ This site is only for studying various functions using WebRTC and WebSocket tech
 https://github.com/SeJonJ/ChatForYou/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EC%95%84%ED%82%A4%ED%85%8D%EC%B3%90
 
 ### 2. 사전 요구사항
-- **Node.js** 22.13+ 설치 (프론트 Vite 빌드 요구사항, `nodejs-frontend/.nvmrc`)
+- **Node.js** 24.12 이상 설치 (기준 버전 24.22.2, `nodejs-frontend/.nvmrc`)
 - **Java 17** 설치
 - **Kurento Media Server** 설치
 - **TURN Server (coturn)** 설치
@@ -136,6 +136,11 @@ https://github.com/SeJonJ/ChatForYou/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%
 - **MinIO** 설치
 
 ### 3. 프론트엔드 실행
+
+jQuery 3.7.1·Bootstrap 5.3.8은 npm 고정 의존성에서 빌드 산출물로 공급합니다.
+템플릿은 `static/vendor/...`를 참조하며 구 CDN·리포 사본을 다시 추가하지 않습니다.
+상세 규칙과 npm 검사 범위 밖 후속 대상은 [프론트엔드 라이브러리 공급 규칙](docs/nodejs_frontend.md#11-npm-라이브러리-공급-규칙)을 참고하세요.
+
 ```bash
 cd nodejs-frontend
 
@@ -150,6 +155,9 @@ npm run start
 ```
 
 ### 4. 백엔드 실행
+
+처음 로컬 HTTPS를 설정할 때는 [Windows PowerShell·macOS 터미널별 인증서 생성과 SSL 설정](springboot-backend/README.md#로컬-https-인증서)을 먼저 완료하세요.
+
 ```bash
 cd springboot-backend
 

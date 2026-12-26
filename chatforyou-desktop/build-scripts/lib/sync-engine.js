@@ -2,6 +2,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const VENDOR_SOURCE_MAPS = new Set([
+  'static/vendor/jquery/jquery.min.map',
+  'static/vendor/bootstrap/css/bootstrap.min.css.map',
+  'static/vendor/bootstrap/js/bootstrap.bundle.min.js.map'
+]);
+
 /**
  * ChatForYou 프론트엔드 동기화 엔진
  * nodejs-frontend -> chatforyou-desktop 자동 동기화
@@ -213,15 +219,15 @@ class SyncEngine {
     const entries = fs.readdirSync(sourceDir, { withFileTypes: true });
     
     for (const entry of entries) {
+      const sourcePath = path.join(sourceDir, entry.name);
       // 제외 패턴 확인
-      if (this.shouldExclude(entry.name)) {
+      if (this.shouldExclude(entry.name, sourcePath)) {
         if (this.options.verbose) {
           this.logger.debug(`⏭️  제외됨: ${entry.name}`);
         }
         continue;
       }
       
-      const sourcePath = path.join(sourceDir, entry.name);
       const targetPath = path.join(targetDir, entry.name);
       
       if (entry.isDirectory()) {
@@ -235,7 +241,13 @@ class SyncEngine {
   /**
    * 파일/디렉토리 제외 여부 확인
    */
-  shouldExclude(fileName) {
+  shouldExclude(fileName, filePath) {
+    // 빌드가 공급하는 라이브러리 map은 실행 파일의 sourceMappingURL과 함께 옮긴다.
+    if (filePath && [this.sourceDir, this.targetDir].some(root =>
+      VENDOR_SOURCE_MAPS.has(path.relative(root, filePath).split(path.sep).join('/'))
+    )) {
+      return false;
+    }
     return this.excludePatterns.some(pattern => {
       if (pattern.includes('*')) {
         // 와일드카드 패턴 처리
@@ -364,12 +376,11 @@ class SyncEngine {
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });
     
     for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
       // 제외 패턴 확인
-      if (this.shouldExclude(entry.name)) {
+      if (this.shouldExclude(entry.name, fullPath)) {
         continue;
       }
-      
-      const fullPath = path.join(dirPath, entry.name);
       
       if (entry.isDirectory()) {
         this.getFileList(fullPath, fileList);

@@ -106,6 +106,45 @@ function satisfiesNodeRange(version, range) {
     });
 }
 
+function nodeFloor(engines) {
+    const match = engines.match(/^>=((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/);
+    assert.ok(match, `engines.node 형식이 >=X.Y.Z 가 아니다: ${engines}`);
+    return match[1];
+}
+
+/** 설치 버전과 빌드·실행 이미지가 같은 검증 대상을 가리켜야 한다. */
+function assertNodeVersionContract({ nvmrc, engines, dockerfile }) {
+    const floor = nodeFloor(engines);
+    assert.match(nvmrc, /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/, '.nvmrc 는 정확한 X.Y.Z 버전이어야 한다');
+    assert.ok(satisfiesNodeRange(nvmrc, engines), `.nvmrc(${nvmrc}) 가 engines.node(${engines}) 를 만족하지 않는다`);
+    assert.equal(nvmrc.split('.')[0], floor.split('.')[0], '.nvmrc 와 engines 하한의 메이저가 다르다');
+
+    const images = [...dockerfile.matchAll(/^FROM\s+(\S+)/gim)].map((match) => match[1]);
+    assert.equal(images.length, 2, 'Dockerfile 에 builder·runtime 이미지 두 개가 있어야 한다');
+    assert.equal(images[0], images[1], 'Docker builder·runtime 이미지가 다르다');
+    const image = images[0].match(/^node:(\d+\.\d+\.\d+)-alpine@sha256:[a-f0-9]{64}$/);
+    assert.ok(image, 'Docker 이미지는 정확한 Node 버전·alpine·sha256 다이제스트로 고정해야 한다');
+    assert.equal(image[1], nvmrc, 'Docker 이미지 버전과 .nvmrc 가 다르다');
+    assert.equal(image[1].split('.')[0], floor.split('.')[0], 'Docker 이미지와 engines 하한의 메이저가 다르다');
+}
+
+/** 호스트에 설치되지 않는 플랫폼 의존성도 다른 배포 환경에서는 필수가 될 수 있다. */
+function assertLockedNodeEngines(engines, lock) {
+    const floor = nodeFloor(engines);
+    assert.equal(lock.packages[''].engines.node, engines, '잠금 파일 루트와 package.json 의 engines.node 가 다르다');
+    const incompatible = [];
+    for (const [name, meta] of Object.entries(lock.packages)) {
+        const range = meta.engines && meta.engines.node;
+        if (name && range !== undefined) {
+            assert.equal(typeof range, 'string', `${name} 의 engines.node 가 문자열이 아니다`);
+            if (!satisfiesNodeRange(floor, range)) {
+                incompatible.push(`${name} (${range})`);
+            }
+        }
+    }
+    assert.deepEqual(incompatible, [], `Node 하한 ${floor} 를 허용하지 않는 잠금 의존성: ${incompatible.join(', ')}`);
+}
+
 /** vite.config.js 의 배열 리터럴에서 따옴표로 묶인 경로만 뽑는다. */
 function readPathArray(constantName) {
     const block = viteConfigSource.match(new RegExp(`const ${constantName} = \\[([\\s\\S]*?)\\n\\];`));
@@ -366,31 +405,51 @@ describe('빌드 구성 계약', () => {
     test('선언한 Node 하한이 잠금 파일에 고정된 의존성의 Node 요구를 만족한다', () => {
         // 하한 버전이 의존성의 engines 범위 밖이면 그 버전에서 설치 경고가 나고 지원되지 않는 조합으로 테스트가 돈다.
         const engines = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package.json'), 'utf8')).engines.node;
-        const floor = engines.match(/^>=(\d+\.\d+\.\d+)$/)[1];
         const lock = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package-lock.json'), 'utf8'));
-        for (const [name, meta] of Object.entries(lock.packages)) {
-            const range = meta.engines && meta.engines.node;
-            // 선택 의존성(플랫폼별 네이티브 바이너리 등)은 엔진이 맞지 않으면 npm 이 경고만 내고 쓰지 않는다.
-            if (name && typeof range === 'string' && !meta.optional) {
-                assert.ok(satisfiesNodeRange(floor, range), `${name} 의 engines.node(${range}) 가 하한 ${floor} 를 허용하지 않는다`);
-            }
-        }
+        assertLockedNodeEngines(engines, lock);
     });
 
-    test('Node 하한이 .nvmrc·engines·Dockerfile 에서 어긋나지 않는다', () => {
+    test('정확한 Node 버전이 .nvmrc·engines·Dockerfile 에서 어긋나지 않는다', () => {
         const nvmrc = fs.readFileSync(path.join(frontendRoot, '.nvmrc'), 'utf8').trim();
         const engines = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package.json'), 'utf8')).engines.node;
         const dockerfile = fs.readFileSync(path.join(frontendRoot, 'Dockerfile'), 'utf8');
+        assertNodeVersionContract({ nvmrc, engines, dockerfile });
+    });
 
-        // nvm 은 .nvmrc 를 그 접두사에 맞는 최신 설치본으로 푼다. engines 하한보다 넓으면 하한 미만 버전이 골라진다.
-        const floor = engines.match(/^>=(\d+)\.(\d+)\.\d+$/);
-        assert.ok(floor, `engines.node 형식이 >=X.Y.Z 가 아니다: ${engines}`);
-        assert.equal(floor[1], '22');
-        assert.equal(nvmrc, `${floor[1]}.${floor[2]}`, `.nvmrc(${nvmrc}) 가 engines 하한(${engines})과 다르다`);
-        // builder 와 runtime 이 서로 다른 메이저를 쓰면 빌드된 산출물이 검증되지 않은 런타임에서 돈다.
-        const nodeImages = [...dockerfile.matchAll(/^FROM (node:[^\s]+)/gm)].map((match) => match[1]);
-        assert.equal(nodeImages.length, 2);
-        assert.equal(nodeImages[0], nodeImages[1]);
-        assert.match(nodeImages[0], /^node:22-/);
+    test('Node 계약은 특정 메이저에 고정되지 않고 잘못된 버전·이미지를 거부한다', () => {
+        const image = `node:26.3.1-alpine@sha256:${'a'.repeat(64)}`;
+        const valid = { nvmrc: '26.3.1', engines: '>=26.0.0', dockerfile: `FROM ${image} AS builder\nFROM ${image} AS runtime\n` };
+        assertNodeVersionContract(valid);
+        const invalid = [
+            [{ nvmrc: '26.3' }, /정확한 X.Y.Z/],
+            [{ nvmrc: 'v26.3.1' }, /정확한 X.Y.Z/],
+            [{ engines: '>=26.4.0' }, /만족하지 않는다/],
+            [{ engines: '>=24.0.0' }, /메이저가 다르다/],
+            [{ engines: '^26.0.0' }, /형식이 >=X.Y.Z/],
+            [{ dockerfile: `FROM ${image}\nFROM ${image.replace('26.3.1', '26.3.2')}\n` }, /이미지가 다르다/],
+            [{ dockerfile: valid.dockerfile.replaceAll('26.3.1', '26.3.2') }, /버전과 .nvmrc 가 다르다/],
+            [{ dockerfile: valid.dockerfile.replaceAll(/@sha256:[a-f0-9]+/g, '') }, /다이제스트로 고정/],
+            [{ dockerfile: valid.dockerfile.replaceAll('a'.repeat(64), 'a'.repeat(63)) }, /다이제스트로 고정/],
+            [{ dockerfile: valid.dockerfile.replaceAll('-alpine', '-slim') }, /다이제스트로 고정/],
+            [{ dockerfile: `FROM ${image}\n` }, /이미지 두 개/],
+        ];
+        for (const [change, message] of invalid) {
+            assert.throws(() => assertNodeVersionContract({ ...valid, ...change }), message);
+        }
+    });
+
+    test('다른 플랫폼의 optional 의존성과 잠금 루트 하한 불일치도 거부한다', () => {
+        const engines = '>=24.12.0';
+        const lock = { packages: {
+            '': { engines: { node: engines } },
+            'node_modules/@napi-rs/lzma-linux-x64-gnu': {
+                optional: true, os: ['linux'], cpu: ['x64'], engines: { node: '^22.20 || ^24.12 || >=25' },
+            },
+        } };
+        assertLockedNodeEngines(engines, lock);
+        const lowerFloor = structuredClone(lock);
+        lowerFloor.packages[''].engines.node = '>=24.0.0';
+        assert.throws(() => assertLockedNodeEngines('>=24.0.0', lowerFloor), /@napi-rs\/lzma-linux-x64-gnu/);
+        assert.throws(() => assertLockedNodeEngines('>=24.0.0', lock), /잠금 파일 루트/);
     });
 });

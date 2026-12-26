@@ -162,7 +162,7 @@ pdca:
   phases:
     - { id: "00", glob: "plan_docs/00-base_plan/**/*.md" }
     - { id: "01", glob: "plan_docs/01-plan/**/*.md" }
-    - { id: "02", glob: "plan_docs/02-design/**/*.md" }
+    - { id: "02", glob: "plan_docs/02-design/[0-9]*/**/*.md" }
     - { id: "03", glob: "plan_docs/03-implementation/**/*.md" }
     - { id: "04", glob: "plan_docs/04-analyze/**/*.md" }
     - { id: "05", glob: "plan_docs/05-expert-review/**/*.md" }

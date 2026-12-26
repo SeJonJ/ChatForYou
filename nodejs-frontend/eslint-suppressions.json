@@ -109,7 +109,7 @@
   },
   "static/js/rtc/catchMind.js": {
     "no-undef": {
-      "count": 59
+      "count": 58
     },
     "no-unused-vars": {
       "count": 13

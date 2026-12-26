@@ -489,3 +489,27 @@ if (recvMessage.type === 'newType') {
 - [ ] wsMessageHandlers 맵에 신규 이벤트 등록 여부 (WebSocket 관련 시)
 - [ ] alert 대신 showToast 활용
 ```
+
+### 11. npm 라이브러리 공급 규칙
+
+- 개발 Node 하한은 24.12.0이며 기준 실행본은 `.nvmrc`의 24.22.2다. 잠금 파일로 설치한 뒤 Vite 빌드를 실행한다.
+- jQuery 3.7.1과 Bootstrap 5.3.8은 `package.json`의 `dependencies`에 정확한 버전으로 고정한다. 버전 변경 시 잠금 파일도 함께 갱신한다.
+- `vite.config.js`의 `copyVendorLibraries(rootDir, outDir)`는 프로젝트 루트 기준 Node 해석으로 설치 패키지를 찾고, 설치 버전이 고정값과 같은지 검사한다. 배포 파일 누락·버전 불일치·dist 경로 충돌은 빌드 실패다. 완료 표식은 기존 자산과 라이브러리 복사가 모두 성공한 뒤에만 생긴다.
+
+| 패키지 배포 파일 | 산출물 경로 |
+|---|---|
+| jquery `dist/jquery.min.js`·`jquery.min.map` | `dist/static/vendor/jquery/` |
+| bootstrap `dist/css/bootstrap.min.css`·동일 이름의 `.map` | `dist/static/vendor/bootstrap/css/` |
+| bootstrap `dist/js/bootstrap.bundle.min.js`·동일 이름의 `.map` | `dist/static/vendor/bootstrap/js/` |
+
+템플릿의 상대 경로는 `static/vendor/...`를 사용한다. `vendor/...` 가상 경로로 바꾸면 Electron 변환 계약과 달라진다.
+Vite 엔트리 HTML의 이 런타임 CSS·스크립트에는 `vite-ignore`를 사용해 경로를 보존한다.
+서빙 순서는 jQuery → Bootstrap bundle → jQuery 플러그인 → 앱 스크립트다. Popper는 bundle에 포함되므로 따로 로드하지 않는다.
+QR 로그인처럼 Bootstrap을 사용하지 않는 화면에는 새로 추가하지 않는다. 라이브러리 파일은 watch 대상에 넣지 않으며 의존성 변경 뒤에는 다시 설치·빌드한다.
+
+`static/vendor/bootstrap`·구 jQuery 소스 사본을 재도입하거나 데스크톱 동기화 산출물을 직접 편집하지 않는다.
+프론트 dist의 새 라이브러리는 데스크톱 `npm run sync`로 전달하고 `sync:check`·모듈 스모크를 확인한다.
+
+**후속 검토 대상:** Firebase 8/9 혼용, toastify-js, WebRTC adapter-latest, getScreenId,
+rawgit progressbar, spin.js, font-awesome·외부 폰트, qrcodejs와 리포 내 animsition·select2·moment·daterangepicker 등은
+이번 버전 갱신 범위 밖이다. 새 jQuery와의 호환은 확인하되 npm audit 0건을 이 라이브러리들까지 포함한 보안 검증으로 표현하지 않는다.

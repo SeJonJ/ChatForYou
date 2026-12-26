@@ -1,8 +1,8 @@
 # ChatForYou Desktop - Electron 데스크톱 애플리케이션
 
 [![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-green)]([LICENSE](https://creativecommons.org/licenses/by-nc-sa/4.0/) )
-[![Electron](https://img.shields.io/badge/Electron-28.0.0-47848F.svg?logo=electron)](https://electronjs.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22.13+-339933.svg?logo=node.js)](https://nodejs.org/)
+[![Electron](https://img.shields.io/badge/Electron-45.2.3-47848F.svg?logo=electron)](https://electronjs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-24.12+-339933.svg?logo=node.js)](https://nodejs.org/)
 
 **ChatForYou Desktop** - 데스크톱에서 만나는 새로운 소통의 경험 🚀
 
@@ -38,19 +38,18 @@ ChatForYou_v2/
 - **실시간 자막**: 음성 → 텍스트 변환
 - **네이티브 창 관리**: 최소화, 최대화, 닫기
 - **자동 업데이트**: GitHub Releases 기반 (플랫폼별 차이 존재)
-- **시스템 알림**: 네이티브 데스크톱 알림
 
 ## 🛠️ 기술 스택
 
 ### Core Technologies
-- **Electron 28.0.0**: 크로스플랫폼 데스크톱 앱 프레임워크
-- **Node.js 22.13+**: JavaScript 런타임 (동기화가 실행하는 Vite 빌드 요구 사항)
+- **Electron 45.2.3**: 크로스플랫폼 데스크톱 앱 프레임워크
+- **Node.js 24.12.0 이상**: 개발·빌드 런타임. 재현 기준은 프론트 `.nvmrc`와 같은 **24.22.2**이며 릴리즈 CI도 Node 24를 사용한다
 - **electron-builder**: 멀티플랫폼 빌드 도구
 - **electron-updater**: 자동 업데이트 시스템
 
 ### Frontend
-- **jQuery**: DOM 조작 및 이벤트 처리
-- **Bootstrap 5**: 반응형 UI 프레임워크
+- **jQuery 3.7.1**: DOM 조작 및 이벤트 처리
+- **Bootstrap 5.3.8**: 반응형 UI 프레임워크. 두 라이브러리는 프론트 npm 설치본에서 빌드·동기화되며 CDN으로 다시 로드하지 않는다
 - **SCSS**: CSS 전처리기
 - **WebRTC**: 실시간 미디어 통신
 - **Canvas API**: 그림 그리기 및 게임
@@ -64,7 +63,7 @@ ChatForYou_v2/
 
 ### 1. 사전 요구사항
 ```bash
-# Node.js 22.13+ 설치 확인 (동기화가 nodejs-frontend 를 Vite 로 빌드한다)
+# Node.js 24.12.0 이상 확인 (재현 기준 24.22.2)
 node --version
 
 # npm 설치 확인  
@@ -81,10 +80,14 @@ git clone https://github.com/SeJonJ/ChatForYou.git
 cd ChatForYou_v2/chatforyou-desktop
 
 # 데스크톱 의존성 설치
-npm install
+npm ci
+
+# Electron 42부터 바이너리는 npm ci 때 내려받지 않는다.
+# 앱 첫 실행에서도 자동으로 받지만, 스모크·E2E 전에 명시적으로 준비할 수 있다.
+npx --no-install install-electron
 
 # 프론트엔드 의존성 설치 — 동기화가 nodejs-frontend 를 빌드하므로 필요하다
-cd ../nodejs-frontend && npm install && cd ../chatforyou-desktop
+cd ../nodejs-frontend && npm ci && cd ../chatforyou-desktop
 ```
 
 ### 3. 개발 모드 실행
@@ -229,12 +232,14 @@ window.electronAPI.update.onProgress((event, data) => {
 Electron의 보안 모범 사례를 준수합니다:
 - **Node.js Integration**: 비활성화
 - **Context Isolation**: 활성화
+- **Renderer Sandbox**: 활성화 (`sandbox: true`)
 - **Preload Scripts**: 안전한 API 노출
 - **CSP**: Content Security Policy 적용
 
 ## 📦 배포 패키지
 
 ### macOS (.dmg)
+- **최소 운영체제**: macOS 13. Electron 44부터 macOS 12 이하는 지원하지 않는다
 - **Apple Silicon**: M1/M2 Mac 전용 빌드
 - **Intel**: x86_64 Mac 호환
 - **설치**: 드래그 앤 드롭으로 Applications 폴더에 설치
@@ -264,7 +269,7 @@ xattr -r -d com.apple.quarantine /Applications/ChatForYou.app
 
 ### Windows (.exe)
 - **NSIS 설치관리자**: GUI 기반 설치 과정
-- **아키텍처**: x64, ia32 지원
+- **아키텍처**: x64 전용. Electron 44부터 Windows 32비트(ia32)를 지원하지 않는다
 - **바탕화면 바로가기**: 자동 생성
 
 Windows Defender SmartScreen에서 경고가 나타날 수 있지만, "추가 정보" → "실행"을 클릭하여 진행할 수 있습니다.
@@ -291,8 +296,8 @@ npm run scss:watch
 
 | 플랫폼 | 버전 | 아키텍처 | 자동 업데이트 | 상태 |
 |--------|------|----------|---------------|------|
-| **macOS** | 10.12+ | x64, arm64 | 🔄 버전 체크 + 수동 설치 | ✅ 지원 |
-| **Windows** | 10, 11 | x64, ia32 | ✅ 완전 자동 | ✅ 지원 |
+| **macOS** | 13+ | x64, arm64 | 🔄 버전 체크 + 수동 설치 | ✅ 지원 |
+| **Windows** | 10, 11 | x64 | ✅ 완전 자동 | ✅ 지원 |
 
 ## 👥 개발팀
 | 역할 | 이름 | 담당 업무 |

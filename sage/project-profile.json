@@ -433,7 +433,7 @@
       },
       {
         "id": "02",
-        "glob": "plan_docs/02-design/**/*.md"
+        "glob": "plan_docs/02-design/[0-9]*/**/*.md"
       },
       {
         "id": "03",

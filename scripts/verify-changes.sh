@@ -139,12 +139,31 @@ if $backend_changed; then
     fi
 fi
 
+# 삭제된 경로만 제외한다. index의 신규/수정 파일이 사라진 경우는 계속 실패해야 한다.
+is_git_deleted() {
+    local relative="${1#"$PROJECT_ROOT"/}" rc
+    if [ -e "$1" ] || [ -L "$1" ]; then return 1; fi
+    git -C "$PROJECT_ROOT" diff --cached --quiet --no-renames --diff-filter=ACMRTUXB \
+        -- ":(literal)$relative" 2>/dev/null || return 1
+    git -C "$PROJECT_ROOT" diff --quiet --no-renames --diff-filter=D HEAD \
+        -- ":(literal)$relative" 2>/dev/null; rc=$?
+    [ "$rc" -eq 1 ] && return 0
+    [ "$rc" -eq 0 ] && [ -n "$BASE_REF" ] || return 1
+    git -C "$PROJECT_ROOT" diff --quiet --no-renames --diff-filter=D "${BASE_REF}...HEAD" \
+        -- ":(literal)$relative" 2>/dev/null; rc=$?
+    [ "$rc" -eq 1 ]
+}
+
 # frontend JS: node --check (구문) + URL prefix 중복 린트
 if [ ${#frontend_js_files[@]} -gt 0 ]; then
     if ! command -v node >/dev/null 2>&1; then
         add_result "frontend:syntax" "DEGRADE" "node 부재 → 검증 불가 (V6)"; infra_missing=true
     else
         for jf in "${frontend_js_files[@]}"; do
+            if is_git_deleted "$jf"; then
+                add_result "frontend:syntax:$(basename "$jf")" "PASS/N/A" "Git 삭제 확인: 구문 검사 대상 없음"
+                continue
+            fi
             run_check "frontend:syntax:$(basename "$jf")" node --check "$jf"
         done
     fi

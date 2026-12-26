@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { defineConfig } from 'vite';
 
@@ -37,6 +38,26 @@ const COPY_TARGETS = [
   // 비모듈 <script> 가 window.__CONFIG__ 를 주입하는 동결 전역.
   // 빌드 전에 npm run local / npm run prod 가 내용을 확정해야 한다.
   { kind: 'file', from: 'config/config.js' },
+];
+
+// 패키지 배포 파일은 설치할 때만 바뀌므로 watch 대상인 소스 복사 목록과 분리한다.
+const VENDOR_LIBRARIES = [
+  {
+    name: 'jquery',
+    files: [
+      ['dist/jquery.min.js', 'static/vendor/jquery/jquery.min.js'],
+      ['dist/jquery.min.map', 'static/vendor/jquery/jquery.min.map'],
+    ],
+  },
+  {
+    name: 'bootstrap',
+    files: [
+      ['dist/css/bootstrap.min.css', 'static/vendor/bootstrap/css/bootstrap.min.css'],
+      ['dist/css/bootstrap.min.css.map', 'static/vendor/bootstrap/css/bootstrap.min.css.map'],
+      ['dist/js/bootstrap.bundle.min.js', 'static/vendor/bootstrap/js/bootstrap.bundle.min.js'],
+      ['dist/js/bootstrap.bundle.min.js.map', 'static/vendor/bootstrap/js/bootstrap.bundle.min.js.map'],
+    ],
+  },
 ];
 
 // 성공한 빌드가 모든 복사를 마친 뒤에만 dist 루트에 남기는 완료 표식. 빌드 시작 때 지우므로
@@ -123,6 +144,48 @@ function copyUnbundledAssets(rootDir, outDir) {
     } else {
       copyFile(absoluteSource, absoluteDestination);
     }
+  }
+}
+
+/**
+ * npm 라이브러리의 고정 버전·배포 파일·경로 충돌을 검증한 뒤 dist로 복사한다.
+ * @param {string} rootDir package.json이 있는 프로젝트의 절대 경로
+ * @param {string} outDir 빌드 산출물을 쓰는 디렉터리의 절대 경로
+ * @throws {Error} 패키지·배포 파일 누락, 고정 버전 불일치, 목적지 충돌이면 복사하지 않는다.
+ */
+export function copyVendorLibraries(rootDir, outDir) {
+  const manifestPath = path.join(rootDir, 'package.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const requireFromRoot = createRequire(manifestPath);
+  const copies = [];
+
+  for (const library of VENDOR_LIBRARIES) {
+    const packagePath = requireFromRoot.resolve(`${library.name}/package.json`);
+    const installed = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+    const expectedVersion = manifest.dependencies?.[library.name];
+    if (!/^\d+\.\d+\.\d+$/.test(expectedVersion || '') || installed.version !== expectedVersion) {
+      throw new Error(
+        `npm 라이브러리 버전이 고정값과 다릅니다: ${library.name} ` +
+        `(설정 ${expectedVersion}, 설치 ${installed.version}). 잠금 파일로 다시 설치하세요.`
+      );
+    }
+
+    for (const [source, destination] of library.files) {
+      const absoluteSource = path.resolve(path.dirname(packagePath), source);
+      const absoluteDestination = path.resolve(outDir, destination);
+      if (!fs.existsSync(absoluteSource) || !fs.statSync(absoluteSource).isFile()) {
+        throw new Error(`npm 라이브러리 배포 파일이 없습니다: ${library.name}/${source}`);
+      }
+      if (fs.existsSync(absoluteDestination)) {
+        throw new Error(`npm 라이브러리 복사 경로가 충돌합니다: ${destination}`);
+      }
+      copies.push([absoluteSource, absoluteDestination]);
+    }
+  }
+
+  for (const [source, destination] of copies) {
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination);
   }
 }
 
@@ -346,6 +409,8 @@ function finalizeDistribution() {
           assertEntryModulesResolved(outDir, assetPrefix);
           copyUnbundledAssets(rootDir, outDir);
           this.info(`미전환 자산 ${COPY_TARGETS.length}개 항목 복사 완료`);
+          copyVendorLibraries(rootDir, outDir);
+          this.info('npm 라이브러리 배포 파일 복사 완료');
           fs.writeFileSync(path.join(outDir, BUILD_COMPLETE_MARKER), 'complete\n');
         } finally {
           releaseLock();
