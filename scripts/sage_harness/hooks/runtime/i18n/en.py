@@ -65,34 +65,42 @@ MESSAGES = {
     "cycle_declaration_ignored": "[cycle declaration ignored] {detail} — proceeding as if "
         "nothing was declared. Rewrite it with `sage cycle set <stem>` or clear it with "
         "`sage cycle clear`.",
+    "hook.compact.incomplete": "[SAGE] Recovery context incomplete — do not resume SAGE automatically. Report the failure; preserve pending ASK/STOP and the current workflow.",
     "hook.compact.head": "[SAGE] The context was compacted. The phase documents are canonical — where the summary disagrees, follow the documents.",
     "hook.compact.decisions_warning": "- Conversation decisions that were not written into a document are not recovered. Re-confirm any decision you cannot find with the user.",
-    "hook.compact.next": "- Next: re-enter with /sage-team (codex: $sage-team). Continue an open review loop run instead of opening a new one.",
+    "hook.compact.next": "- Only resume the active SAGE workflow from before compaction; leave unrelated work alone. Verify the snapshot and current documents/catalog, then continue without a compaction-only user prompt. Failures, ambiguity and ASK/STOP still stop progress. Use POSIX shell quoting for displayed commands.",
     "hook.compact.item_failed": "- {item} check failed: {error}",
     "hook.compact.label_loop": "review loop audit",
     "hook.compact.label_cycle": "cycle",
     "hook.compact.label_snapshot": "context snapshot",
     "hook.compact.cycle_ambiguous": "- The cycle is ambiguous: {values} — ask the user which cycle this is. No briefing is chosen until then.",
-    "hook.compact.cycle_none": "- No cycle is declared. Check the current phase in the phase documents (plan_docs).",
+    "hook.compact.cycle_none": "- No cycle is declared. Do not select recent files or start a new SAGE workflow; verify the active task first.",
     "hook.compact.cycle": "- Cycle: {stem} (from: {origin})",
     "hook.compact.origin_env": "env SAGE_CYCLE_STEM",
     "hook.compact.origin_file": "file declaration .sage/cycle.json",
     "hook.compact.origin_run": "open review loop run",
     "hook.compact.snapshot_none": "- No context snapshot — check the current phase in the phase documents.",
-    "hook.compact.snapshot": "- Latest snapshot: {path} (completed {phase} → next {next})",
-    "hook.compact.restore": "  Run first: sage context restore --snapshot {path} → read the briefing file it prints.",
+    "hook.compact.restore_active": "  Run first: sage context restore --active-cycle={stem} → read the verified briefing and current review. If unsupported, update SAGE and its project assets.",
     "hook.compact.loop": "- review loop: {run_id} open · run rounds {rounds} · cycle rounds {cycle_rounds}/{cap} · pending: {waiting}",
     "hook.compact.ask_cycle_cap": "ASK CYCLE_CAP (no round before the user decides)",
-    "hook.compact.ask_critical_p2": "ASK CRITICAL_P2 — report critical P2 ({findings}) to the developer and record each with `decide --finding`",
+    "hook.compact.ask_critical_p2": "ASK CRITICAL_P2 — report final pending Critical P2 ({findings}); record each with `decide --finding` and the current next claim token. Partial decisions keep the remaining ASK; compaction grants no approval/fix authority",
     "hook.compact.wait_stop": "STOP {reason} — confirm with sage review-loop next, then close (no more rounds)",
     "hook.compact.ask_none": "none — decide with sage review-loop next",
     "hook.compact.loop_none": "- No open review loop run in this cycle",
-    "hook.compact.ledger": "- Carry-over ledger: sage review-loop ledger show --cycle-stem {stem}",
+    "hook.compact.ledger": "- Carry-over ledger: sage review-loop ledger show --cycle-stem={stem}",
 }
 
 # 판정 문장이 아니라 그 문장을 **감싸는 조각**이다. message_key 와 섞으면 build-time oracle
 # (core 가 낼 수 있는 key 집합과의 대조)이 조각까지 message_key 로 세어 무너진다.
 FRAGMENTS = {
+    'hook.loop_audit.terminal_contract_invalid': 'Run {run_id} has an invalid cancellation terminal contract',
+    'hook.loop_audit.critical_policy_invalid': 'Run {run_id} has invalid Critical policy/confirmation evidence: {evidence}',
+    "hook.overlay_delivery.repair_profile": "[SAGE overlay] {issue}\nIn an external terminal, run `sage generate --kind hook --write --target {target}` in the current project to regenerate the profile artifacts. Preserve the installed host selection; choose both for an installation using both hosts. If render synchronization is then required, run `sage sync-overlays` externally before retrying.",
+    "hook.overlay_delivery.repair_render": "[SAGE overlay] {issue}\nRun `sage sync-overlays` in the current project, then retry.",
+    "hook.overlay_delivery.repair_upgrade": "[SAGE overlay] {issue}\nLegacy shared guidance was preserved. In an external terminal, run `sage upgrade --apply` in the current project to upgrade CORE and the hook runtime together, then retry.",
+    "hook.overlay.context_upgrade_required": "Preserved the legacy shared additions for {id}: the installed CORE and hook runtime must both support context catalogs. Upgrade them together, then retry.",
+    "hook.overlay_delivery.input_error": "[SAGE overlay] {issue}\nRepair input/installation in an external terminal/editor, then retry.",
+    "hook.overlay_delivery.recoverable_input_error": "[SAGE overlay] {issue}\nInspect the reported file/cause and let the user adjust the content, then retry. Reading, diagnosis and permitted source repair remain available.",
     # 판정 줄에 이어 붙는 해소 안내. 본문만 번역하고 이걸 두면 en 출력의 절반이
     # 한국어로 남아, 번역하지 않은 것보다 읽기 어려운 줄이 된다.
     # key 는 `hint.<message_key>` 규약이다 — 표를 한 벌 더 두지 않기 위해서다.
@@ -246,7 +254,7 @@ FRAGMENTS = {
     "hook.entry.compiled_profile_unreadable": "The compiled profile could not be read ({path})",
     "hook.entry.profile_not_mapping": "The profile root must be an object (mapping).",
     "hook.entry.raw_risk_type": "A raw risk field in the profile has the wrong type",
-    "hook.entry.profile_pair_mismatch": "project-profile.yaml and project-profile.json disagree. Run `sage generate` again.",
+    "hook.entry.profile_pair_mismatch": "project-profile.yaml and project-profile.json disagree. In an external terminal for the current project, run `sage generate --kind hook --write --target <claude|codex|both>`. Preserve the installed host selection; choose both for an installation using both hosts. If render synchronization is then required, run `sage sync-overlays` externally before retrying.",
     "hook.entry.stop_retry_pass": "[sage-hook] {hook} retry (stop_hook_active) — passing instead of blocking on a profile problem: {detail}",
     "hook.entry.core_load_failed": "⛔ [sage-hook] the hook core could not be loaded ({path})",
     "hook.entry.dispatch_failed": "⛔ [sage-hook] hook dispatch failed ({hook})",

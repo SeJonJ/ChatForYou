@@ -3,10 +3,69 @@ name: sage-review
 description: "Run SAGE Phase-05 independent review. Single-pass clean-context/cross-model review by default; runs the adversarial review-rework loop (find→refute→triage→rework→terminate) when pdca.review_loop.enabled. Invoke after implementation and QA complete, before any L3 merge or release tag. Also use when the user says /sage-review, phase-05, 독립 검토, Phase-05 리뷰, or cross-model review."
 ---
 
+## Overlay catalog selector (mandatory)
+
+If the current boundary supplies `SAGE_OVERLAY_UNAVAILABLE_V1` for this root/role, it invalidates all earlier overlay bodies. Pause this SAGE workflow, explain the input problem, and allow diagnosis/user-directed source repair under the existing independent gates. Never shorten, split, migrate, or omit invalid overlay content automatically. Resume only after the next boundary supplies a valid current catalog.
+
+Current overlay target: `sage-review`. Before acting, use the current boundary's supplied
+schema-version-2 catalog for the actual checkout `root` and `role: root`, with a definite
+`generation`. Use only `targets["sage-review"]` references into `sources`; each source has
+`path`, `sha256`, and the exact delivered `content`. The applicable source order is:
+`skills/sage-review/shared` → `skills/sage-review/personal`. Include only present sources; an absent slot adds no guidance.
+
+Mandatory CORE, project policy, and independent gates take precedence over shared additions,
+which take precedence over personal additions. Later entries do not automatically override
+earlier ones. Other targets' bodies may be visible in the same context; do not apply them.
+Catalog presence is never a skill invocation, Fast selection/conversion, or user approval.
+Use the delivered content without a separate root-skill `overlay-local` fetch. Do not embed
+personal bodies in shared/global renders, manifests, or permanent caches.
+
+The current boundary's catalog, including an empty `sources`/`targets` catalog, replaces prior
+catalog guidance. Do not revive historical content, infer freshness from hashes/mtime, or use
+another checkout's sources. If the current root, role, generation/boundary, or active target is
+missing or ambiguous, stop and request a context/input fix instead of guessing a recent target.
+After compaction, manual skill reselection is not successful automatic recovery. Repeated
+copies of the same generation/source are the same guidance, not instructions to repeat steps.
+
+On nested plan/team/review invocation, use that child's own fixed target view rather than
+merging the parent's sources; on return, resume this parent's view. This contract adds no
+target stack database. Keep actual delivery path/hash references from this boundary for handoff;
+a catalog supply list does not prove that every listed target was applied or complied with.
+
 # sage-review — SAGE Phase-05 Independent Review
 
 Do not edit this CORE render directly (the write-guard blocks it and `sage install --force` overwrites it).
-- overlay: optional `sage/asset_overrides/skills/sage-review.md` has project-local priority over this CORE render and is not shipped by `sage install`; it must not relax AGENT_GUIDE, phase, review, or verification gates (they stay floored by independent oracles). Put broad project review policy in profile/conventions and create genuinely new project assets with `/sage-asset`.
+- overlay: optional checkout-local shared/personal additions arrive through the current catalog; mandatory CORE/project policy and independent gates remain authoritative. Put broad project review policy in profile/conventions and create genuinely new project assets with `/sage-asset`.
+
+## Compaction recovery (preserve the active workflow)
+
+Compaction is host-managed; this skill never requires a manual `/compact` at a
+phase boundary. During an active turn, continue after automatic compaction without
+waiting for user input solely because compaction occurred. An idle manual compact
+may still require the host's next request; do not require a special `continue` phrase.
+
+- First establish which SAGE workflow was already active, then re-evaluate evidence
+  inside that workflow. A leftover cycle declaration or snapshot does not start a
+  workflow or authorize switching to another one. Leave unrelated work alone; if
+  the active task/cycle is unclear, stop and report the ambiguity.
+- Read the current catalog and phase documents. If a snapshot exists, run the supplied
+  `sage context restore --active-cycle=<stem>` from the hook and read its verified
+  briefing. For a user-supplied exact packet, use `sage context restore --snapshot <path>`. Its
+  `Next-Phase` is a historical boundary hint, never a completed-work verdict.
+  A stale, corrupt, unsafe or rejected packet is a hard stop: never delete it,
+  regenerate it to bypass rejection, or treat it as absent. Only genuine absence
+  permits document-based recovery without a packet; never guess unwritten decisions.
+- When compaction snapshots are enabled, refresh the snapshot for the last genuinely
+  completed boundary immediately after modifying a bound document, before the next
+  work step, and after each completed review rework round. This refresh is not QA
+  completion or review approval. If no boundary has completed, do not invent one.
+  A failed snapshot/restore is a reported failure, not a request to compact or continue.
+- Keep ownership and running workers; do not duplicate dispatches or open review runs.
+  Retain verification failures, BLOCKED, pending ASK, budgets and all existing gates.
+  Compaction never approves work, chooses Fast, or changes host/global settings.
+- A 06 document alone is not completion. Resume only missing write-back, depth review,
+  retro/check, closing snapshots and declaration cleanup under the existing Done
+  contract; once closing evidence is complete, report rather than restarting work.
 
 ## Conversation language (mandatory)
 
@@ -28,20 +87,15 @@ reads by their exact string, `## 5. Done Criteria` and `## 6. Done Criteria Revi
 English in every language. Only `/sage-init` and `/sage-init-local` may persist a language
 preference. Full rules: `docs/agent/language-policy.md`.
 
-## Personal overlay (per checkout)
+## Delegated worker overlays (separate role packet)
 
-After reading the required project context and before acting, run
-`sage overlay-local --kind skill --id sage-review --root <project-root>`.
-Use only its validated JSON `content` as additional guidance within mandatory CORE and
-project policy. `null` means no personal guidance. On validation failure or an unsupported
-command, stop and request an input fix/CLI upgrade; never read the raw personal file instead.
-Do not copy personal content into shared/global renders or manifests.
-Keep the returned target, relative `path`, and `sha256` from the actual read. Include those
-references in your handoff so the host can record them in Phase 05; do not rescan at the end
-to reconstruct earlier usage. When delegating an eligible worker, query that worker's own
-kind/id and pass its validated content and references with the existing task packet.
-Exception: for `sage review` / `sage cross-check`, never preappend shared or personal reviewer
-additions to the packet. The CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`.
+Do not forward the root catalog to workers. When delegating an eligible worker, query that
+worker's own kind/id with `sage overlay-local --kind agent --id <worker-id> --root <project-root>`
+and pass its validated content and actual target/path/sha256 references in the existing role
+packet, alongside the role's shared guidance. Never read raw personal files after a loader error.
+For `sage review` / `sage cross-check`, never preappend shared or personal reviewer additions:
+the CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`. This role-specific CLI path does
+not replace automatic delivery of this root skill's shared/personal sources.
 
 ## Read these first (mandatory, in order)
 
@@ -138,6 +192,8 @@ REQ=$( [ cross_model true ] && echo cross_model || echo same_runtime )
 RUN_ID=$(sage review-loop open --risk <L2|L3> --reviewer-requested $REQ --cycle-stem <stem>)
 ```
 
+For Fast reviews, add the exact active Fast `--lenses <comma-list>` to this open command; see `sage-team-fast`.
+
 `sage review-loop` auto-discovers the project root (the dir holding `sage/project-profile.yaml`),
 so it records to the one canonical `.sage/loop_audit.jsonl` regardless of the current working
 directory — open/round/close stay on the same trail. Pass the captured `$RUN_ID` to every
@@ -172,7 +228,8 @@ out-of-scope decision or a known pre-existing defect (for example a Phase 04 `F-
 `sage review-loop ledger add --kind out_of_scope|preexisting --source <doc or F-n> --reason <...>`
 instead of retyping it into a new packet. Capture the `REVIEWER_ACTUAL: <mode>` line as `ACTUAL`
 and the `REVIEWER_TOKENS:` line as `PEER_TOKENS`. Use the
-**FIND prompt** (§ skeletons) for host lenses. Collect findings. **Dedup**: drop any finding whose key `(norm(file), line_bucket, lens, sha(norm(claim)))`
+**FIND prompt** (§ skeletons) for host lenses. Collect findings. Re-review carried active
+Critical findings separately; the following dedup applies only to new discoveries. **Dedup**: drop any finding whose key `(norm(file), line_bucket, lens, sha(norm(claim)))`
 is already in `seen` (prevents tail/resurfacing churn).
 
 ### 2. REFUTE (adversarial false-positive filter)
@@ -207,7 +264,7 @@ Do not eyeball this. After recording each round (§ below), run:
 ```
 sage review-loop next --run-id $RUN_ID
 ```
-It reads the recorded rounds + profile cfg and prints the deterministic decision —
+It reads the recorded rounds and applicable cfg (the run-open snapshot for effective policy2) and prints the deterministic decision —
 `NEXT: CONTINUE`, `NEXT: STOP result=<..> reason=<..>`, `NEXT: ASK kind=CYCLE_CAP
 cycle_rounds=<n> cap=<m>`, or (blocking convergence only) `NEXT: ASK kind=CRITICAL_P2
 findings=<ids>` — moving the continue/stop call from host judgment to SAGE. It is
@@ -219,7 +276,12 @@ Evaluation order it uses (highest precedence first — budget/iteration limits w
 convergence, matching what `close` accepts):
 1. architecture escalation recorded (`arch > 0`) → **BLOCKED** (`BLOCKED_ARCH`)
 2. cumulative tokens ≥ `cfg.budget_tokens[risk]` → **BLOCKED** (`BUDGET_TOK`)
-3. (`converge_on: blocking` only) a critical P2 in the last round has no decision → **ASK** (`CRITICAL_P2`)
+3. Legacy blocking runs (no policy version) keep immediate **ASK** (`CRITICAL_P2`). New
+   blocking CLI runs pin internal `critical_p2_policy_version: 2`: only a complete confirmation
+   after a complete Critical-only baseline, with the Fast minimum met, permits final **ASK**.
+   Before confirmation, caps/budgets win and the Critical inventory is reported as partial;
+   policy 2 permits BLOCKED `BUDGET_ITER` / `CYCLE_CAP`. A completed final ASK takes precedence
+   over a simultaneous cycle cap; report any extension needed for later fix verification.
 4. iteration ≥ `cfg.max_iterations[risk]` → **APPROVED** if the loop has converged (below), else **BLOCKED** (`BUDGET_ITER`)
 5. cycle rounds (every run of this cycle) ≥ the cycle cap → **APPROVED** if converged, else **ASK** (`CYCLE_CAP`) — also on a fresh run with no round yet
 6. converged → **APPROVED** (`CONVERGED` when nothing survived; `CONVERGED_RESIDUAL` when only non-blocking findings survived under `converge_on: blocking`)
@@ -255,15 +317,60 @@ mid-run changes nothing), these rules apply on top:
   `unauthenticated_crash`, `exposure_or_traversal`, `wrong_content_served`, `deploy_breakage`,
   `security_setting_regression`, `silent_data_corruption`) is marked `critical: true` with its
   `critical_category`. Refuters may dispute the category. `critical` is for P2 only.
-- **`NEXT: ASK kind=CRITICAL_P2`.** Do not rework. Report each listed finding to the developer —
-  the verbatim claim, the evidence and the expected fix scope — and let them choose per finding.
-  Record each answer in that turn with the user's own words, passing the `[claim <hash>]` shown
-  next to that finding so an answer never lands on a claim that changed since:
-  `sage review-loop decide --run-id $RUN_ID --finding <id> --claim <hash> --fix|--accept
-  --reason "<…>" --decided-by "<…>"`. `--fix` → rework, then the next round. `--accept` → the finding becomes an
-  accepted residual. A decision binds to that round's finding text; if the same critical
-  survives the next round, it is asked again.
-- **Convergence.** Nothing surviving is still a normal `CONVERGED` close (no receipt needed).
+- **Policy 2 review before final ASK.** Never auto-fix Critical findings. Continue P0/P1 and
+  other automatic-rework blockers without requiring a user reply about Critical findings.
+  Once they are zero in a complete round, perform exactly one complete confirmation round.
+  A new P0/P1 or another blocker returns to rework and resets the baseline; a new Critical
+  completes this round's FIND/REFUTE and joins the final list without another automatic round.
+  Partial lenses, timeout, unexplored areas and pending refutation cannot complete confirmation.
+  Fast minimum rounds and existing budgets/caps remain mandatory.
+- **Active coverage is separate from new-discovery dedup.** Carry every active Critical in
+  each sidecar with `critical_review.origin`: `cycle_stem`, `origin_run_id`,
+  `origin_sidecar_sha256`, `origin_finding_id`, `original_claim_sha256`. An empty new-discovery
+  list or counts-only round cannot erase it. `critical_inventory.active` preserves active items;
+  `terminal` records this round's evidenced transitions. Defect refutation needs the existing
+  REFUTE strict majority with evidence; reclassification to ordinary P2 needs distinct refuters'
+  evidenced `noncritical` strict majority plus a reason, and preserves the P2 residual.
+  Neither dedup nor uncertainty is evidence of resolution or reclassification.
+- **`NEXT: ASK kind=CRITICAL_P2`.** Keep the run open; do not write `Final Status: APPROVED`.
+  Show the final round/hash, completed rounds/caps, each claim, category, location, exposure,
+  impact, fix scope and origin, first/follow-up review, terminal history and unverified areas.
+  Ask once for the final list, then record each actual answer using existing per-item commands:
+  `sage review-loop decide --run-id $RUN_ID --finding <id>
+  --claim <claimprefix>@<finalroundhashprefix> --fix|--accept --reason "<user's words>"
+  --decided-by "<user's name>"`. Copy the displayed 12@12 token; the final-round prefix must
+  contain at least 12 characters. Decisions bind the exact origin, claim and final round hash;
+  stale snapshots are refused. Version-absent legacy runs retain plain claim prefixes (8+),
+  immediate ASK and their existing decisions; do not rewrite old audits. There is no new
+  public policy setting, command or bulk decision option. `all` and all-P2 blocking keep their rules.
+- **Partial answers and later work.** A partial answer leaves the other items at final ASK:
+  no arbitrary extra round or approval. `--fix` authorizes that Critical's rework, not resolution;
+  independent follow-up evidence must verify closure. `--accept` preserves an accepted residual
+  only for the same origin/claim/impact. Preserve the original user words and decision round
+  across runs; changed impact requires a fresh judgment. Budget/cap extensions require explicit
+  authority; before confirmation, report partial inventory and close BLOCKED at the applicable
+  cap when needed. Compression uses the same `loop_verdict` to resume review or final ASK;
+  it grants no decision/extension authority and must not open a duplicate run.
+- **Verified repair is distinct from refutation.** Only a carried Critical in a policy-2
+  blocking run without all-P2 severity blocking may use `status: fixed`. Keep its exact origin,
+  claim and impact metadata and a matching recorded user `fix` decision. Add
+  `critical_review.resolution` with `change` (nonempty actual change evidence) and `verification`
+  (votes with unique `refuter`, `verdict: verified|unverified|uncertain` and nonempty `reason`).
+  The number of `verified` votes must exceed half of max(configured refuters, received unique
+  verifiers); missing verifiers do not lower the denominator. That item's `refute_pending` must
+  be false.
+  Fix selection, empty evidence, a tie or duplicate verifier is not resolution. A claimed
+  incidental repair without exact fix authority stays active for final user judgment. The terminal
+  outcome is `fixed`, preserving resolution, verification evidence and the original fix decision.
+  Do not reuse the REFUTE votes or call an actually repaired defect `refuted`. New ordinary
+  findings and legacy behavior are unchanged; generic counts treat `fixed` as surviving until
+  the policy-2 evidence validator accepts the transition.
+- **Audit-only close validation.** Approval consumers re-evaluate the common verdict from
+  the audit prefix immediately before close. The close must be permitted by that verdict;
+  writing `APPROVED` or a valid hash chain cannot bypass unresolved Critical or other blockers.
+- **Convergence.** Nothing surviving can still close normally as `CONVERGED`. Policy 2 first
+  validates active inventory coverage and complete lens/refutation evidence; an empty/counts-only
+  round cannot bypass prior active Critical. Legacy zero-survivor rules remain unchanged.
   With findings surviving, `CONVERGED`/`DRY` closes are refused — the only approval is the
   residual one below.
   When findings survive, blocking = survivors at P0, P1 (always) and the other `cfg.severity_block`
@@ -294,8 +401,8 @@ mid-run changes nothing), these rules apply on top:
 valid `close` reason for a resolved loop, but `next` reports resolved loops as `CONVERGED`
 and does not emit `DRY` separately.
 
-On any terminal state, record the round then close (pass the **actual** reviewer mode so the gate
-can flag a degraded cross-model run — `$ACTUAL` from `sage cross-check`, or `same_runtime`):
+For normal termination after a completed round, record that round then close. For explicit user cancellation, use the nonapproval abort procedure below, including at zero rounds. Pass the **actual** reviewer mode so the gate
+can flag a degraded cross-model run — `$ACTUAL` from `sage cross-check`, or `same_runtime`:
 ```
 sage review-loop close --run-id $RUN_ID --result <APPROVED|BLOCKED> --reason <REASON> --iterations <n> --reviewer-actual $ACTUAL
 ```
@@ -313,24 +420,34 @@ and confirms the run closed APPROVED. Without this line the gate cannot bind the
 loop and (in advisory) warns or (in enforce) blocks.
 
 ### 5. REWORK + re-validate (only `within_design` survivors)
-Hand the accepted findings to the relevant implementer with the **REWORK prompt** (do not
+Exclude any Critical without an exact user `fix` authorization. Hand the remaining accepted
+findings to the relevant implementer with the **REWORK prompt** (do not
 exceed the approved design in `02-design`). Then **re-validate** before the next round:
-`sage_harness/verify-changes.sh` (build/test/lint at the risk gate) and `sage validate` must
-PASS; if either fails, retry the round (within the iteration cap). If the rework changes
+`sage_harness/verify-changes.sh` (build/test/lint at the risk gate) must PASS for checks that
+ran, and `sage validate` must PASS; if a command or validation fails, retry the round
+(within the iteration cap). If the rework changes
 acceptance coverage, update Phase 03 and Phase 04 before the next review pass.
+
+For the runner's PASS requirement, apply `verification-protocol.md` **Runner outcomes and
+scope**. NO_EVIDENCE/exit 0 alone is not a command failure and does not itself trigger
+rework retries. It is not proof that required checks ran. Preserve executed/skipped
+scope and required NOT TESTED evidence through rework and review; do not turn it into PASS
+or change the existing approval/waiver rules.
 
 ### Record the round (every iteration)
 Write the round's findings to a sidecar file and pass it; the counts and the per-severity
 receipt are then derived from it, so you do not type them:
 ```
 sage review-loop round --run-id $RUN_ID --iteration <n> --findings-file <round.json> \
-  --tokens <cumulative> --peer-tokens "$PEER_TOKENS"
+  --tokens <cumulative> --peer-tokens "$PEER_TOKENS" --lens-receipts "<completed configured lenses>"
 ```
+Pass only the configured lenses actually completed in `--lens-receipts` (comma-separated).
+Policy 2 cannot confirm a round with missing lens coverage; do not invent a completed receipt.
 The sidecar (`sage.review-round/1`) is JSON:
 `{"schema": "sage.review-round/1", "run_id": "<RUN_ID>", "iteration": <n>, "findings": [...]}`.
 Each finding carries `id` (unique in the round), `source` `{"kind": "lens"|"peer", "name": ...}`,
 `file`, `line`, `severity` (`P0`–`P3`), the **verbatim** `claim`, `status` (`survived` |
-`refuted`), the refuters' votes in `refute` (`refuter`, `verdict` `refuted|upheld|uncertain`,
+`refuted`; the carried policy-2 Critical-only `fixed` exception is specified above), the refuters' votes in `refute` (`refuter`, `verdict` `refuted|upheld|uncertain`,
 `reason`, `drop_reason` `not_a_defect|out_of_scope_preexisting|insufficient_evidence|null`),
 `triage` (`local` | `architecture_change`), `disposition` (`fix` | `residual` | `rejected` |
 `pending`), `closes` (ids `<run_id>:<iteration>:<id>` this rework claims to close) and
@@ -468,7 +585,7 @@ loop adds the audited find→refute→rework rounds in front of it.
    "claim":"what is wrong and why, 1-2 sentences", "repro":"evidence (optional)", "fix":"suggestion (optional)" }]
 ```
 
-### REFUTE — skeptical verifier (batched: all fresh findings in one pass)
+### REFUTE — skeptical verifier (batched: fresh findings plus carried active Critical)
 ```
 [ROLE] You are a skeptical verifier. Your job is to REFUTE these findings, not accept them.
 [INPUT] findings: {findings_json[]}; relevant code (union of cited files): {file_context}; design docs.
@@ -476,6 +593,9 @@ loop adds the audited find→refute→rework rounds in front of it.
   already a guard? is the premise wrong? is it non-reproducible? does the cited file:line not match reality?
 [RULE] Per finding: if you cannot clearly refute it, refuted=false. If uncertain, refuted=true
   (conservative — drop weak findings). Do not let one finding's verdict bias another.
+[CARRIED CRITICAL] Uncertainty cannot remove an active Critical. Refutation needs the existing
+  strict majority with code/reproduction evidence; classification downgrade needs distinct
+  `noncritical` strict-majority votes with evidence and a reason in `critical_review`.
 [OUTPUT] one verdict per finding, in an array:
   [ { "finding_id":"...", "refuted": true|false, "reason":"1-2 sentences (file:line)" }, ... ]
 ```
@@ -493,7 +613,8 @@ loop adds the audited find→refute→rework rounds in front of it.
 ```
 [ROLE] You are the "{component}" implementer.
 [INPUT] accepted findings (within_design only): {accepted[]}; current code; 03-implementation; 04-analyze.
-[TASK] Fix each finding in code. Do NOT exceed the approved design (02).
+[TASK] Fix each authorized finding in code. A Critical requires the user's exact recorded
+  `fix` authorization; exclude undecided/accepted Critical. Do NOT exceed the approved design (02).
   If a fix truly needs to exceed scope, STOP and report it as "architecture_change suspected" (do not edit).
   Update 03 (file ownership/checklist) and 04 (gap).
 [OUTPUT] diff + updated 03/04 + table: | finding_id | applied/deferred/rejected | reason |
@@ -537,73 +658,18 @@ If Final Status is BLOCKED, **do not write Phase 06** — the report←approve h
 > user-global skills dir (`$CODEX_HOME/skills/sage-review/`). The loop runs
 > identically on both hosts — same skill body, same `sage review-loop` CLI.
 
-<!-- >>> SAGE OVERLAY v1 START (edit sage/asset_overrides/, not here) -->
-## Project-Local Additions (sage/asset_overrides/skills/sage-review.md)
-아래는 이 프로젝트 로컬 추가 지침이며 CORE 기본 지침에 **더한다**.
-AGENT_GUIDE·phase·review·verification·안전 경계를 **완화할 수 없다**.
-## Loop A 프롬프트 보강 (project-local)
+## User-requested cancellation (nonapproval)
 
-`chatforyou_dual_implementation_doc_gate` 사이클(2026-08-02~08, 1~4차 리뷰)에서 반복 관찰된
-패턴에 대한 보강이다: REWORK가 지적된 사례 하나만 닫고 그 사례가 속한 부류를 안 닫아서,
-같은 결함이 다음 라운드에 형태만 바꿔 재지적되는 일이 4연속(F1→G3, F4→G2, G3→H2, H3→S1)
-있었다. CORE의 FIND/REFUTE/TRIAGE/REWORK 골격은 그대로 두고, 아래 두 지점만 추가한다.
+Only when the user explicitly stops the review, run:
 
-### REWORK — 부류 단위 수정 (CORE §REWORK 에 추가)
+```sh
+sage review-loop abort --run-id <id> --reason '<user reason>' --confirmed-by '<user>' --confirm USER_STOPPED
+```
 
-CORE `[TASK]` 뒤에 다음을 추가로 지킨다:
+Do not invent user intent or a confirmer. This writes `loop_close` with `BLOCKED/USER_STOPPED`, not approval, finding acceptance/fix, or a cap extension. Existing rounds, usage and unresolved Critical origins remain. It works at zero rounds, CONTINUE, ASK or STOP, but refuses damaged records and already closed runs. Confirmation is a local self-assertion, not identity authentication. Keep Phase05/06 nonapproved; do not fill absent reviewer execution with a successful reviewer.
 
-- **[CLASS]** 수정은 지적된 입력이 아니라 그 입력이 속한 **부류**를 닫아야 한다.
-  1. 부류 경계를 한 줄로 적는다(예: "경로 case 비교" 이지 "이 파일 하나의 경로"가 아니다).
-  2. 회귀는 부류의 양 끝을 덮는다 — 집합이면 증가/감소 양방향, 판정이면 관할/충돌 양쪽처럼
-     대칭되는 두 축을 최소한으로 삼는다. 부류에 실패 형태가 여럿이면(예: 요청 대상 해석 실패
-     = 예외·null 반환·빈 값) 대칭 두 축 대신 각 형태를 하나씩 덮고, 3번의 실패 확인도 형태마다
-     한다.
-  3. 제출 전 **수정하기 전 코드로 그 회귀를 돌려 실제로 실패하는지** 확인하고 결과를
-     `[OUTPUT]` 표에 한 줄로 보고한다 — 실패하지 않는 회귀는 아무것도 고정하지 않은 것이므로
-     그 자체가 finding 미해결로 취급된다.
+For Fast, first stop every live same-stem review run explicitly, then retry `sage fast-cycle abort`. Fast abort and normal close refuse while a live review remains and do not automatically stop it. When opening a Fast review, explicitly pass the exact active Fast `--lenses`; the runtime checks its active ID and snapshots its minimum rounds under the lock.
 
-### FIND (lifecycle/correctness 렌즈) — 04 의 미검증 주장 탐지 (CORE §FIND 에 추가)
+For effective policy2, `next` and close use the run-open thresholds/early-completion configuration. Valid incomplete lens/unexplored evidence at the iteration ceiling may close `BLOCKED/BUDGET_ITER`; it cannot approve. Follow the evidence-specific diagnostic instead of fabricating another round or extending the ceiling.
 
-lifecycle·correctness 렌즈는 위 두 렌즈에 한해 다음을 추가로 본다:
-
-- `04-analyze` 의 커버리지 공백 절을 읽고, 각 항목의 근거가 **실행 증거**(테스트/로그/실측)
-  인지 **추정**(서술만 있고 검증 없음)인지 판별한다.
-- 추정이면서 그 항목이 게이트 판정(risk 등급, 통과/차단)에 실제로 영향을 주면, 그 자체를
-  하나의 finding 으로 낸다 — `claim`: "04 §X 의 '위험 낮음' 주장이 실행 증거 없이 게이트
-  판정에 쓰인다". 저자가 갭을 찾아놓고 크기를 잘못 매기는 것이 갭을 아예 못 찾는 것보다
-  흔하다.
-
-`bug_143_deploy_reconnect_kick` 사이클(2026-09-17, 3라운드)에서 추가로 확인된 누락과 비용 문제에
-대한 보강이 아래에 이어진다. 역시 CORE 골격은 그대로 두고 더하기만 한다.
-
-### FIND (lifecycle/correctness 렌즈) — 집합·기준값 불일치 (위 FIND 절에 추가)
-
-- 한 결정의 **입력 집합**(예: 복구 대상으로 표시한 방)과 그 결정을 **실행하는 대상 집합**(예:
-  초기화하는 방)이 같은 반환값·스냅샷에서 오는지 확인한다. 실행 단계에서 다시 조회·검색하면
-  두 시점 사이의 생성·복제 지연으로 집합이 어긋나므로 finding 으로 낸다.
-- master/primary 에서 확정한 값(owner, 상태)과 replica 에서 읽은 파생 데이터(라우팅·쿠키·매핑)를
-  함께 쓰는 곳은, 파생 데이터가 확정 값과 일치하는지 검증하거나 master 에서 다시 읽는지
-  확인한다. 검증이 없으면 복구·페일오버 직후 stale 값 사용 finding 으로 낸다.
-
-### REWORK — 불변식 회귀 (위 REWORK 절에 추가)
-
-- 불변식(A 이면 반드시 B)을 지키는 수정에는 **A·B 가 어긋난 입력으로 실패해야 하는** 회귀
-  테스트를 함께 추가한다. 기존 테스트가 어긋난 입력을 정상으로 전제하고 있으면 테스트 계약부터
-  고친다.
-
-`feat_151_frontend_vite_esm_phase1` 사이클(2026-09-24, run 7개)에서 확인된 보강이 아래에
-이어진다. 라운드 범위·종료 판정·트리아지 기준은 CORE 리뷰 규칙을 따르고 여기서 다루지 않는다.
-
-### Review packet — 리뷰 중 검증 누적 (CORE Review packet 에 추가)
-
-- 리뷰 라운드 중 새로 돌린 실험(빌드·watch·스트레스 등)은 packet 본문이 아니라 그 라운드
-  delta 에 누적해 적는다(본문 고정 규칙 유지). 항목마다 실험 결과와 그 실험이 의존하는 파일을
-  적고, 리뷰어는 유효한 항목을 다시 돌리지 않는다.
-- 이후 재작업이 그 파일 중 하나라도 건드리면 해당 항목은 무효이고 다시 검증 대상이 된다.
-
-### REWORK — 메타 테스트 금지 (위 REWORK 절에 추가)
-
-- 테스트를 검증하는 테스트(판정기·정규식 계약 검사기를 다시 검사하는 테스트)는 만들지 않는다.
-  회귀는 제품 코드의 동작을 직접 확인한다. 판정기를 새로 만들면 그 판정기가 다음 라운드의
-  finding 표면이 된다.
-<!-- <<< SAGE OVERLAY v1 END -->
+Before recording USER_STOPPED, upgrade the package and project assets together (`sage upgrade --check`, then `sage upgrade --apply`). The CLI and public writer reject old/partial active runtime assets. Older readers are incompatible with USER_STOPPED histories: finish the affected stem using the new assets or restore the new assets after rollback; never delete audit lines to make an old reader accept them.

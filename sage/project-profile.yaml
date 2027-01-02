@@ -1,5 +1,5 @@
 sage:
-  required_version: 1.3.6
+  required_version: 1.3.14
 project:
   name: ChatForYou v2
   prefix: chatforyou

@@ -309,7 +309,9 @@ unresolved at runtime.
 A single L3 `NOT TESTED` ID that can only be confirmed in production or an external environment
 may be lowered to a residual WARN, but only through `sage acceptance-waiver grant` recording the
 exact cycle stem, the exact required acceptance ID, a reason, a scope, the remaining evidence and
-user confirmation. The TTL is at most 24 hours, and it does not apply to `FAIL`, to wildcards, to
+user confirmation. The declared stem can include Korean characters. For a Fast composite, the
+required ID comes from the embedded Phase 01 matrix. The TTL is at most 24 hours. A waiver does
+not apply to `FAIL`, to wildcards, to
 an unknown risk, or to an expired, revoked, malformed, duplicate or conflicting grant. It does not
 change the status to PASS, and `warn_report_with_l3_waiver` prints the remaining evidence. Before
 writing the report the hook appends a `use` record to `.sage/acceptance-waivers.jsonl` and BLOCKs

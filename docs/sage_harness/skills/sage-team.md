@@ -6,6 +6,36 @@ kind: skill
 # The manifest/claims/validate loop is reserved for project-authored skills
 # (spec + claims + render hash) created via the generate/extract flow.
 ---
+
+## Overlay catalog selector (mandatory)
+
+If the current boundary supplies `SAGE_OVERLAY_UNAVAILABLE_V1` for this root/role, it invalidates all earlier overlay bodies. Pause this SAGE workflow, explain the input problem, and allow diagnosis/user-directed source repair under the existing independent gates. Never shorten, split, migrate, or omit invalid overlay content automatically. Resume only after the next boundary supplies a valid current catalog.
+
+Current overlay target: `sage-team`. Before acting, use the current boundary's supplied
+schema-version-2 catalog for the actual checkout `root` and `role: root`, with a definite
+`generation`. Use only `targets["sage-team"]` references into `sources`; each source has
+`path`, `sha256`, and the exact delivered `content`. The applicable source order is:
+`skills/sage-team/shared` → `skills/sage-team/personal`. Include only present sources; an absent slot adds no guidance.
+
+Mandatory CORE, project policy, and independent gates take precedence over shared additions,
+which take precedence over personal additions. Later entries do not automatically override
+earlier ones. Other targets' bodies may be visible in the same context; do not apply them.
+Catalog presence is never a skill invocation, Fast selection/conversion, or user approval.
+Use the delivered content without a separate root-skill `overlay-local` fetch. Do not embed
+personal bodies in shared/global renders, manifests, or permanent caches.
+
+The current boundary's catalog, including an empty `sources`/`targets` catalog, replaces prior
+catalog guidance. Do not revive historical content, infer freshness from hashes/mtime, or use
+another checkout's sources. If the current root, role, generation/boundary, or active target is
+missing or ambiguous, stop and request a context/input fix instead of guessing a recent target.
+After compaction, manual skill reselection is not successful automatic recovery. Repeated
+copies of the same generation/source are the same guidance, not instructions to repeat steps.
+
+On nested plan/team/review invocation, use that child's own fixed target view rather than
+merging the parent's sources; on return, resume this parent's view. This contract adds no
+target stack database. Keep actual delivery path/hash references from this boundary for handoff;
+a catalog supply list does not prove that every listed target was applied or complied with.
+
 ## intent
 Orchestrate a full PDCA cycle after the plan exists: drive implementation, deterministic
 verification, QA, the Phase-05 review (via sage-review), and completion, honoring file
@@ -15,6 +45,36 @@ ownership. SAGE owns the deterministic gates; this skill only ensures they are i
 - After `sage-plan` (or `/sage-cycle`) produced a plan + ownership map, to run the cycle to completion
 - When the user says "/sage-team" (Claude), "$sage-team" (Codex), "팀 개발",
   "팀 오케스트레이션", "run the team", or asks to drive the team through implementation→review
+
+## Compaction recovery (preserve the active workflow)
+
+Compaction is host-managed; this skill never requires a manual `/compact` at a
+phase boundary. During an active turn, continue after automatic compaction without
+waiting for user input solely because compaction occurred. An idle manual compact
+may still require the host's next request; do not require a special `continue` phrase.
+
+- First establish which SAGE workflow was already active, then re-evaluate evidence
+  inside that workflow. A leftover cycle declaration or snapshot does not start a
+  workflow or authorize switching to another one. Leave unrelated work alone; if
+  the active task/cycle is unclear, stop and report the ambiguity.
+- Read the current catalog and phase documents. If a snapshot exists, run the supplied
+  `sage context restore --active-cycle=<stem>` from the hook and read its verified
+  briefing. For a user-supplied exact packet, use `sage context restore --snapshot <path>`. Its
+  `Next-Phase` is a historical boundary hint, never a completed-work verdict.
+  A stale, corrupt, unsafe or rejected packet is a hard stop: never delete it,
+  regenerate it to bypass rejection, or treat it as absent. Only genuine absence
+  permits document-based recovery without a packet; never guess unwritten decisions.
+- When compaction snapshots are enabled, refresh the snapshot for the last genuinely
+  completed boundary immediately after modifying a bound document, before the next
+  work step, and after each completed review rework round. This refresh is not QA
+  completion or review approval. If no boundary has completed, do not invent one.
+  A failed snapshot/restore is a reported failure, not a request to compact or continue.
+- Keep ownership and running workers; do not duplicate dispatches or open review runs.
+  Retain verification failures, BLOCKED, pending ASK, budgets and all existing gates.
+  Compaction never approves work, chooses Fast, or changes host/global settings.
+- A 06 document alone is not completion. Resume only missing write-back, depth review,
+  retro/check, closing snapshots and declaration cleanup under the existing Done
+  contract; once closing evidence is complete, report rather than restarting work.
 
 ## procedure
 0. Resolve the conversation language once: an explicit `--lang ko|en` on this skill's
@@ -142,21 +202,19 @@ ownership. SAGE owns the deterministic gates; this skill only ensures they are i
    has been applied.
 11. When `context_management.compaction.enabled: true`, run
    `sage context snapshot --cycle-stem <stem> --phase <id>` after each completed 03,
-   04, 05, and 06 boundary and include the packet paths in the artifact inventory. After the
-   Phase 04 snapshot, prompt the user once to `/compact` and then `continue` (or just `continue`
-   to skip) — the agent cannot compact on either host. After a compaction the SessionStart hook
-   injects a re-entry note; run the `sage context restore` it names, read the briefing, and resume
-   from disk state. If no note appears (untrusted hook), re-invoking `/sage-team` resumes the same
-   way. Decisions from conversation are written into the current phase document where they are
-   made, never batched at a boundary.
-   Snapshot only after that phase's evidence anchor is complete; a file's mere presence
-   is not a phase boundary.
+   04, 05 and 06 boundary and report packet paths. After the 04 snapshot, hand off to
+   `/sage-review` without waiting for user input. Do not end the turn for `/compact`
+   or require a `continue` phrase. With snapshots disabled, continue from the same
+   document evidence. Snapshot failure stops progress with the error, never a
+   compaction prompt. Write conversation decisions when they are made, not in a batch.
+   A boundary requires completed evidence, never file presence. For 06, account for
+   the existing closing work before the final snapshot and declaration cleanup.
 
 ## advisory_scope
 - role_boundary: does not implement code; orchestrates leader/implementers/qa/reviewer
 - uses: leader, implementer agents, qa agent, sage-review skill, verify-changes, project-profile.yaml
 - convention_doc: AGENT_GUIDE.md, docs/agent/pdca-templates.md
-- overlay: optional `sage/asset_overrides/skills/sage-team.md` has project-local priority over this CORE render and is not shipped by `sage install`; it must not relax AGENT_GUIDE, phase, review, or verification gates (they stay floored by independent oracles)
+- overlay: optional checkout-local shared/personal additions arrive through the current catalog; mandatory CORE/project policy and independent gates remain authoritative
 
 ## enforcement
 - SOFT-ENFORCED: the loop/verification are non-skippable only when this skill is followed.
@@ -174,17 +232,35 @@ ownership. SAGE owns the deterministic gates; this skill only ensures they are i
   --run-id` is clean — otherwise a recorded skip) must be present. The final report must name
   created artifacts, summarize the retro proposals, and state any pending retro human-gate review.
 
-## Personal overlay (per checkout)
+## Delegated worker overlays (separate role packet)
 
-After reading the required project context and before acting, run
-`sage overlay-local --kind skill --id sage-team --root <project-root>`.
-Use only its validated JSON `content` as additional guidance within mandatory CORE and
-project policy. `null` means no personal guidance. On validation failure or an unsupported
-command, stop and request an input fix/CLI upgrade; never read the raw personal file instead.
-Do not copy personal content into shared/global renders or manifests.
-Keep the returned target, relative `path`, and `sha256` from the actual read. Include those
-references in your handoff so the host can record them in Phase 05; do not rescan at the end
-to reconstruct earlier usage. When delegating an eligible worker, query that worker's own
-kind/id and pass its validated content and references with the existing task packet.
-Exception: for `sage review` / `sage cross-check`, never preappend shared or personal reviewer
-additions to the packet. The CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`.
+Do not forward the root catalog to workers. When delegating an eligible worker, query that
+worker's own kind/id with `sage overlay-local --kind agent --id <worker-id> --root <project-root>`
+and pass its validated content and actual target/path/sha256 references in the existing role
+packet, alongside the role's shared guidance. Never read raw personal files after a loader error.
+For `sage review` / `sage cross-check`, never preappend shared or personal reviewer additions:
+the CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`. This role-specific CLI path does
+not replace automatic delivery of this root skill's shared/personal sources.
+
+## Verification evidence
+
+Apply `verification-protocol.md` **Runner outcomes and scope** in Standard, Fast
+and rework. Preserve executed/skipped scope and required NOT TESTED evidence.
+NO_EVIDENCE/exit 0 alone is not command failure, an automatic rework retry reason,
+or required-check PASS. Keep the existing approval/waiver rules unchanged.
+
+## User-requested cancellation (nonapproval)
+
+Only when the user explicitly stops the review, run:
+
+```sh
+sage review-loop abort --run-id <id> --reason '<user reason>' --confirmed-by '<user>' --confirm USER_STOPPED
+```
+
+Do not invent user intent or a confirmer. This writes `loop_close` with `BLOCKED/USER_STOPPED`, not approval, finding acceptance/fix, or a cap extension. Existing rounds, usage and unresolved Critical origins remain. It works at zero rounds, CONTINUE, ASK or STOP, but refuses damaged records and already closed runs. Confirmation is a local self-assertion, not identity authentication. Keep Phase05/06 nonapproved; do not fill absent reviewer execution with a successful reviewer.
+
+For Fast, first stop every live same-stem review run explicitly, then retry `sage fast-cycle abort`. Fast abort and normal close refuse while a live review remains and do not automatically stop it. When opening a Fast review, explicitly pass the exact active Fast `--lenses`; the runtime checks its active ID and snapshots its minimum rounds under the lock.
+
+For effective policy2, `next` and close use the run-open thresholds/early-completion configuration. Valid incomplete lens/unexplored evidence at the iteration ceiling may close `BLOCKED/BUDGET_ITER`; it cannot approve. Follow the evidence-specific diagnostic instead of fabricating another round or extending the ceiling.
+
+Before recording USER_STOPPED, upgrade the package and project assets together (`sage upgrade --check`, then `sage upgrade --apply`). The CLI and public writer reject old/partial active runtime assets. Older readers are incompatible with USER_STOPPED histories: finish the affected stem using the new assets or restore the new assets after rollback; never delete audit lines to make an old reader accept them.

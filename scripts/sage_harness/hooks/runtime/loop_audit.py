@@ -24,6 +24,8 @@ _CHAIN_FIELDS = ("chain_version", "prev_hash", "record_hash")
 
 # 종료 어휘(설계 §3) — 호출자가 close 에 넘기는 표준값. 라이브러리는 강제 아닌 참조용 상수로 노출.
 CLOSE_RESULTS = ("APPROVED", "BLOCKED")
+USER_STOP_REASON = "USER_STOPPED"
+ABORT_CONTRACT_VERSION = 1
 EARLY_CLOSE_REASON = "USER_AUTHORIZED_EARLY"
 # 사이클 라운드 상한에서 사용자가 멈추기로 한 종료. `BUDGET_ITER` 로 닫으면 run 반복 상한에
 # 닿지 않은 run 이라 검산이 모순으로 잡는다 — 멈춘 이유가 다르므로 어휘도 따로 둔다.
@@ -32,7 +34,7 @@ CYCLE_CAP_REASON = "CYCLE_CAP"
 # 을 켠 run 에서만 나온다. 잔여를 안고 닫으므로 일반 승인과 구분되게 보증 저하로 기록한다.
 CONVERGED_RESIDUAL_REASON = "CONVERGED_RESIDUAL"
 CLOSE_REASONS = ("CONVERGED", "DRY", "BUDGET_ITER", "BUDGET_TOK", "BLOCKED_ARCH",
-                 CYCLE_CAP_REASON, EARLY_CLOSE_REASON, CONVERGED_RESIDUAL_REASON)
+                 CYCLE_CAP_REASON, EARLY_CLOSE_REASON, CONVERGED_RESIDUAL_REASON, USER_STOP_REASON)
 # 사람이 내린 루프 결정. run 의 hash-chain 에 같이 묶여 round·close 와 같은 무결성 검사를 받는다.
 DECISION_EVENT = "decision"
 DECISION_CYCLE_CAP = "cycle_cap"
@@ -137,7 +139,12 @@ def _stamp_record(prior, record):
     stamped = dict(record)
     run_id = stamped.get("run_id")
     same_run = [item for item in prior if item.get("run_id") == run_id]
-    stamped["seq"] = len(same_run)
+    legacy_stop = (stamped.get("event") == "loop_close"
+                   and stamped.get("reason") == USER_STOP_REASON and same_run
+                   and all(item.get("seq") is None for item in same_run)
+                   and not _user_stop_issues(prior, stamped, _stamped=False))
+    if not legacy_stop:
+        stamped["seq"] = len(same_run)
     stamped["chain_version"] = CHAIN_VERSION
     stamped["prev_hash"] = _record_hash(same_run[-1]) if same_run else GENESIS
     stamped["record_hash"] = _record_hash(stamped)
@@ -374,7 +381,8 @@ def new_run_id():
 
 
 def open_loop(root, risk, cfg=None, run_id=None, now=None, reviewer_requested=None,
-              cycle_stem=None, lenses=None, fast_minimum_rounds=None):
+              cycle_stem=None, lenses=None, fast_minimum_rounds=None,
+              critical_p2_policy_version=None, expected_fast_run_id=None):
     """루프 시작 기록 → run_id 반환. risk ∈ {L2,L3}(호출자 검증). cfg=적용 설정 스냅샷(profile.pdca.review_loop).
     reviewer_requested=profile 이 의도한 리뷰어 모드(예: cross_model/same_runtime) — 실제값은 close 에 기록,
     불일치(degraded)는 audit_summary 가 파생(7차 배치3).
@@ -391,8 +399,44 @@ def open_loop(root, risk, cfg=None, run_id=None, now=None, reviewer_requested=No
         rec["lenses"] = list(lenses)
     if fast_minimum_rounds is not None:
         rec["fast_minimum_rounds"] = int(fast_minimum_rounds)
-    _append(audit_path(root), rec)
+    if critical_p2_policy_version is not None:
+        if type(critical_p2_policy_version) is not int or critical_p2_policy_version != 2:
+            raise AuditWriteError("unknown critical_p2_policy_version")
+        rec["critical_p2_policy_version"] = critical_p2_policy_version
+    def _single_live_cycle(prior, _record):
+        state = _fast_open_context(root, cycle_stem, expected_fast_run_id)
+        if state is not None:
+            if lenses is None or list(lenses) != state["lenses"]:
+                raise AuditWriteError("active Fast review requires explicit matching --lenses: " + ",".join(state["lenses"]))
+            _record["fast_minimum_rounds"] = state["minimum_rounds"]
+        if critical_p2_policy_version != 2:
+            return
+        if any(r.get("cycle_stem") == cycle_stem for r in _live_review_opens(prior)):
+            raise AuditWriteError("cycle already has an open review run; resume that run")
+    _append(audit_path(root), rec, validator=_single_live_cycle)
     return rid
+
+
+def _fast_open_context(root, stem, expected_run_id=None):
+    # Standalone legacy readers/writers need no Fast imports when no Fast audit exists.
+    path = os.path.join(root, ".sage", "fast_cycle.jsonl")
+    if not os.path.lexists(path):
+        if expected_run_id is not None:
+            raise AuditWriteError("expected Fast run is no longer active: " + str(expected_run_id))
+        return None
+    import fast_cycle_audit as fa
+    summary = fa.audit_summary(root)
+    if not summary["file_ok"] or any(fa.opener_issues(e) for e in summary["runs"].values()):
+        raise AuditWriteError("invalid Fast audit; cannot open review")
+    active = [(rid, e) for rid, e in summary["runs"].items()
+              if not e.get("terminal") and e.get("cycle_stem") == stem]
+    if len(active) > 1:
+        raise AuditWriteError("ambiguous active Fast runs")
+    if expected_run_id is not None and (not active or active[0][0] != expected_run_id):
+        raise AuditWriteError("expected Fast run is no longer active: " + str(expected_run_id))
+    if not active:
+        return None
+    return dict(active[0][1], run_id=active[0][0])
 
 
 def _severity_total(receipt):
@@ -592,9 +636,20 @@ def run_policy(records, run_id):
     if mode == "blocking":
         block = [key for key in SEVERITIES if key in set(block) | set(DEFAULT_SEVERITY_BLOCK)]
     fast_min = opened.get("fast_minimum_rounds")
-    return {"converge_on": mode if mode in CONVERGE_MODES else "all",
+    return {"critical_p2_policy_version": opened.get("critical_p2_policy_version"),
+            "converge_on": mode if mode in CONVERGE_MODES else "all",
             "critical_p2": list(critical), "severity_block": list(block),
             "fast_minimum_rounds": fast_min if _is_count(fast_min) and fast_min > 0 else None}
+
+
+def _verdict_context(records, run_id, cfg, risk):
+    # Only effective policy 2 freezes verdict thresholds and early authorization.
+    policy = run_policy(records, run_id)
+    if (policy.get("critical_p2_policy_version") == 2
+            and policy["converge_on"] == "blocking" and "P2" not in policy["severity_block"]):
+        opened = _open_record(records, run_id) or {}
+        return opened.get("cfg") or {}, opened.get("risk")
+    return cfg, risk
 
 
 def _critical_listed(round_record):
@@ -614,8 +669,310 @@ def _critical_listed(round_record):
                 and isinstance(item.get("claim_sha256"), str)):
             return None
         out.append({"id": item["id"], "claim_sha256": item["claim_sha256"],
-                    "category": item.get("category")})
+                    "category": item.get("category"),
+                    **({"origin": item["origin"]} if "origin" in item else {})})
     return out
+
+
+def _review_rounds():
+    from runtime import review_rounds
+    return review_rounds
+
+
+def _verify_critical_sources(root, records, doc):
+    rr = _review_rounds()
+    for finding in doc["findings"]:
+        origin = (finding.get("critical_review") or {}).get("origin")
+        if not origin:
+            continue
+        source = next((r for r in records if r.get("event") == "round"
+                       and r.get("run_id") == origin["origin_run_id"]
+                       and (r.get("sidecar") or {}).get("sha256") == origin["origin_sidecar_sha256"]), None)
+        original, issue = rr.load(root, (source or {}).get("sidecar"))
+        if original is None:
+            raise AuditWriteError("critical origin sidecar unavailable or hash mismatch: " + issue)
+        item = next((f for f in original["findings"] if f["id"] == origin["origin_finding_id"]), None)
+        if item is None or rr.claim_sha256(item["claim"]) != origin["original_claim_sha256"]:
+            raise AuditWriteError("critical origin does not identify its source claim")
+
+
+def _critical_round_receipt_issues(records, run_id):
+    """Audit-only verification of inventory continuity and completed confirmation."""
+    rr = _review_rounds()
+    policy = run_policy(records, run_id)
+    if policy.get("critical_p2_policy_version") != 2 or policy["converge_on"] != "blocking" or "P2" in policy["severity_block"]:
+        return []
+    try:
+        prefix = []
+        current_open = _open_record(records, run_id) or {}
+        members = {r.get("run_id") for r in records if r.get("event") == "loop_open"
+                   and r.get("cycle_stem") == current_open.get("cycle_stem")
+                   and r.get("critical_p2_policy_version") == 2}
+        for record in records:
+            if record.get("event") != "round" or record.get("run_id") not in members:
+                prefix.append(record)
+                continue
+            opened, previous, old_inventory = rr.critical_prior(prefix, record["run_id"])
+            record_policy = run_policy(prefix, record["run_id"])
+            if "P2" in record_policy["severity_block"]:
+                prefix.append(record)
+                continue
+            receipt = record["receipt"]
+            inventory = receipt["critical_inventory"]
+            confirmation = receipt["critical_confirmation"]
+            active, terminal = inventory["active"], inventory["terminal"]
+            if not isinstance(active, list) or not isinstance(terminal, list):
+                return ["invalid critical inventory"]
+            entries = active + terminal
+            if any(not rr.valid_origin(e.get("origin")) for e in entries):
+                return ["invalid critical origin"]
+            keys = [rr.origin_key(e["origin"]) for e in entries]
+            old = {rr.origin_key(e["origin"]) for e in (old_inventory or {}).get("active", [])}
+            if len(keys) != len(set(keys)) or not old.issubset(keys):
+                return ["critical coverage is missing or duplicated"]
+            if any(e["origin"]["cycle_stem"] != opened.get("cycle_stem") for e in entries):
+                return ["critical origin belongs to another cycle"]
+            prior_entries = {rr.origin_key(e["origin"]): e for e in (old_inventory or {}).get("active", [])}
+            for e in entries:
+                origin = e["origin"]
+                if e["claim_sha256"] != origin["original_claim_sha256"]:
+                    return ["critical origin claim mismatch"]
+                if rr.origin_key(origin) not in old:
+                    if (origin["origin_run_id"] != record["run_id"]
+                            or origin["origin_sidecar_sha256"] != record["sidecar"]["sha256"]
+                            or origin["origin_finding_id"] != e["id"]):
+                        known = any(origin == t.get("origin") for r in prefix
+                                    for t in (r.get("receipt") or {}).get("critical_inventory", {}).get("terminal", []))
+                        if not known:
+                            return ["critical origin is not its authenticated discovery"]
+                authority = e.get("decision")
+                if authority:
+                    prior_entry = prior_entries.get(rr.origin_key(origin))
+                    if (authority not in prefix or authority.get("event") != "decision"
+                            or authority.get("kind") != DECISION_CRITICAL_P2
+                            or authority.get("origin") != origin or authority.get("choice") not in CRITICAL_CHOICES
+                            or authority.get("claim_sha256") != e["claim_sha256"]
+                            or not prior_entry or prior_entry["impact_sha256"] != e["impact_sha256"]):
+                        return ["critical carried authority is not an exact recorded decision"]
+            for e in terminal:
+                verdict = {"refuted": "refuted", "noncritical": "noncritical", "fixed": "verified"}.get(e["outcome"])
+                if not verdict or not rr._majority(e["evidence"], verdict, (opened.get("cfg") or {}).get("refuters", 1)):
+                    return ["critical transition has no evidence majority"]
+                if e["outcome"] == "fixed" and (
+                        not rr.valid_resolution(e.get("resolution"))
+                        or e["resolution"]["verification"] != e["evidence"]
+                        or (e.get("decision") or {}).get("choice") != "fix"):
+                    return ["critical fixed transition lacks exact fix authority or verification evidence"]
+            projection = [{k: e[k] for k in ("id", "claim_sha256", "category", "origin")} for e in active]
+            if projection != receipt["critical_findings"]:
+                return ["critical projection disagrees with inventory"]
+            coverage = [{"origin": e["origin"], "outcome": e["outcome"]} for e in entries]
+            if sorted(coverage, key=lambda e: rr.origin_key(e["origin"])) != sorted(confirmation["coverage"], key=lambda e: rr.origin_key(e["origin"])):
+                return ["critical confirmation coverage disagrees"]
+            by_severity = record["survived_by_severity"]
+            if severity_receipt_issues(by_severity, record["survived"]):
+                return ["invalid severity receipt"]
+            known_surviving_p2 = len(active) + sum(e["outcome"] == "noncritical" for e in terminal)
+            known_not_surviving = sum(e["outcome"] in ("refuted", "fixed") for e in terminal)
+            if (any(not _is_count(record.get(k)) for k in ("found", "survived", "accepted", "arch"))
+                    or record["survived"] > record["found"]
+                    or record["accepted"] > record["survived"] or record["arch"] > record["survived"]
+                    or record["found"] < len(entries)
+                    or len({e["id"] for e in entries}) != len(entries)
+                    or any(not _is_count(receipt.get(k)) for k in (
+                        "critical", "refute_pending", "unexplored", "residual", "refuted_out_of_scope", "unclosed"))
+                    or receipt["critical"] != len(active) or known_surviving_p2 > by_severity["P2"]
+                    or known_not_surviving > record["found"] - record["survived"]
+                    or receipt["refute_pending"] > record["survived"]
+                    or receipt["residual"] > record["survived"]
+                    or record["accepted"] + receipt["residual"] > record["survived"]
+                    or receipt["refuted_out_of_scope"] > record["found"] - record["survived"]):
+                return ["critical inventory and round/receipt counts are inconsistent"]
+            automatic = sum(by_severity[s] for s in record_policy["severity_block"])
+            lenses = opened.get("lenses") or (opened.get("cfg") or {}).get("lenses") or []
+            complete = (receipt["refute_pending"] == 0 and receipt["unexplored"] == 0
+                        and set(lenses).issubset(record.get("lens_receipts") or []))
+            if (any(not _is_count(confirmation.get(k)) for k in (
+                        "missing", "refute_pending", "unexplored", "automatic_blocking"))
+                    or confirmation["automatic_blocking"] != automatic
+                    or confirmation["missing"] != 0
+                    or confirmation["refute_pending"] != receipt["refute_pending"]
+                    or confirmation["unexplored"] != receipt["unexplored"]
+                    or confirmation["lenses_complete"] != set(lenses).issubset(record.get("lens_receipts") or [])
+                    or confirmation["eligible"] != (complete and automatic == 0 and bool(active))):
+                return ["critical confirmation is inconsistent"]
+            prev_confirmation = ((previous or {}).get("receipt") or {}).get("critical_confirmation") or {}
+            expected_baseline = None
+            baseline_origins = []
+            confirmed = False
+            if automatic == 0 and complete and previous and prev_confirmation.get("eligible"):
+                expected_baseline = prev_confirmation.get("baseline_round_hash") or previous.get("record_hash")
+                baseline_origins = prev_confirmation.get("baseline_origins") or [e["origin"] for e in (old_inventory or {}).get("active", [])]
+                confirmed_origins = rr.critical_confirmation_origins(prefix, record["run_id"], keys)
+                confirmed = all(rr.origin_key(o) in confirmed_origins for o in baseline_origins)
+            if (confirmation["baseline_round_hash"] != expected_baseline
+                    or confirmation["baseline_origins"] != baseline_origins
+                    or confirmation["complete"] != confirmed):
+                return ["critical confirmation baseline is not authenticated"]
+            prefix.append(record)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ["missing or malformed critical inventory/confirmation receipt"]
+    return []
+
+
+def critical_receipt_issues(records, run_id):
+    """Verify policy-2 round receipts and terminal claims from audit records alone."""
+    version = run_policy(records, run_id).get("critical_p2_policy_version")
+    if version is not None and (type(version) is not int or version != 2):
+        return ["unknown critical_p2_policy_version"]
+    issues = _critical_round_receipt_issues(records, run_id)
+    if issues:
+        return issues
+    try:
+        decision_issues = _critical_decision_receipt_issues(records, run_id)
+        return decision_issues or _critical_close_issues(records, run_id)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ["missing or malformed critical terminal receipt"]
+
+
+def _review_decision_issues(prior, run_id, record, verdict=None):
+    """The writer and audit reader require the same question and exact answer scope."""
+    opened = _open_record(prior, run_id) or {}
+    if not opened or any(r.get("event") == "loop_close" and r.get("run_id") == run_id for r in prior):
+        return ["review decision has no open review run"]
+    if any(not isinstance(record.get(k), str) or not record[k].strip() for k in ("reason", "decided_by")):
+        return ["review decision requires the user's reason and identity"]
+    if verdict is None:
+        verdict = loop_verdict(prior, run_id, opened.get("cfg") or {}, opened.get("risk"),
+                               _check_terminal=False)
+    kind, choice = record.get("kind"), record.get("choice")
+    if kind == DECISION_CRITICAL_P2:
+        if (verdict["action"], verdict["reason"]) != ("ASK", CRITICAL_P2_REASON):
+            return ["critical decision was not made at the final Critical P2 question"]
+        critical = verdict["critical"]
+        finding = record.get("finding_id")
+        if choice not in CRITICAL_CHOICES or finding not in critical["pending"]:
+            return ["critical decision is not a permitted choice for a pending final finding"]
+        item = next(e for e in critical["listed"] if e["id"] == finding)
+        last = _rounds(prior, run_id)[-1]
+        if (type(record.get("iteration")) is not int or record["iteration"] != critical["iteration"]
+                or record.get("round_hash") != last.get("record_hash")
+                or record.get("claim_sha256") != item["claim_sha256"]
+                or record.get("origin") != item.get("origin")
+                or record.get("category") != item.get("category")
+                or record.get("sidecar_sha256") != (last.get("sidecar") or {}).get("sha256")):
+            return ["critical decision does not match the exact final round, claim, origin and category"]
+    elif kind == DECISION_CYCLE_CAP:
+        state = run_cycle_state(prior, run_id)
+        extend = record.get("extend")
+        if (not state or not state["reached"] or choice != "continue"
+                or type(extend) is not int or extend < 1
+                or (verdict["action"], verdict["reason"]) != ("ASK", CYCLE_CAP_REASON)):
+            return ["cycle extension decision was not made at its actual cap question"]
+        if (record.get("cycle_stem") != state["stem"]
+                or any(type(record.get(k)) is not int for k in ("cycle_rounds", "cap_before", "cap_after"))
+                or record["cycle_rounds"] != state["rounds"]
+                or record["cap_before"] != state["cap"]
+                or record["cap_after"] != state["cap"] + extend):
+            return ["cycle extension decision does not match its actual cap snapshot"]
+    else:
+        return ["unsupported review decision kind"]
+    return []
+
+
+def _critical_decision_receipt_issues(records, run_id):
+    policy = run_policy(records, run_id)
+    if (policy.get("critical_p2_policy_version") != 2
+            or policy["converge_on"] != "blocking" or "P2" in policy["severity_block"]):
+        return []
+    opened = _open_record(records, run_id) or {}
+    members = {r["run_id"] for r in records if r.get("event") == "loop_open"
+               and r.get("cycle_stem") == opened.get("cycle_stem")
+               and run_policy(records, r["run_id"]).get("critical_p2_policy_version") == 2
+               and run_policy(records, r["run_id"])["converge_on"] == "blocking"
+               and "P2" not in run_policy(records, r["run_id"])["severity_block"]}
+    for index, record in enumerate(records):
+        if record.get("event") == DECISION_EVENT and record.get("run_id") in members:
+            issues = _review_decision_issues(records[:index], record["run_id"], record)
+            if issues:
+                return issues
+    return []
+
+
+def _critical_close_issues(records, run_id):
+    policy = run_policy(records, run_id)
+    if (policy.get("critical_p2_policy_version") != 2
+            or policy["converge_on"] != "blocking" or "P2" in policy["severity_block"]):
+        return []
+    current_open = _open_record(records, run_id) or {}
+    members = {}
+    for item in records:
+        if (item.get("event") == "loop_open"
+                and item.get("cycle_stem") == current_open.get("cycle_stem")):
+            member_policy = run_policy(records, item["run_id"])
+            if (member_policy.get("critical_p2_policy_version") == 2
+                    and member_policy["converge_on"] == "blocking"
+                    and "P2" not in member_policy["severity_block"]):
+                members[item["run_id"]] = item
+    closed = set()
+    for index, record in enumerate(records):
+        member = record.get("run_id")
+        if member not in members:
+            continue
+        if member in closed and record.get("event") in _RUN_EVENTS:
+            return ["critical review has activity after its terminal close"]
+        if record.get("event") != "loop_close":
+            continue
+        closed.add(member)
+        opened = members[member]
+        prefix = records[:index]
+        if record.get("reason") == USER_STOP_REASON:
+            issues = _user_stop_issues(prefix, record)
+            if issues:
+                return issues
+            continue
+        verdict = loop_verdict(prefix, member, opened.get("cfg") or {}, opened.get("risk"),
+                               _check_terminal=False)
+        rounds = _rounds(prefix, member)
+        if type(record.get("iterations")) is not int or record["iterations"] != len(rounds):
+            return ["critical close round count does not match its review prefix"]
+        result, reason = record.get("result"), record.get("reason")
+        if reason == CYCLE_CAP_REASON and result == "BLOCKED":
+            valid = (verdict["action"], verdict["reason"]) == ("ASK", CYCLE_CAP_REASON)
+        elif reason == EARLY_CLOSE_REASON and result == "APPROVED":
+            state = verdict.get("convergence") or {}
+            early = (opened.get("cfg") or {}).get("early_completion") or {}
+            minimum = early.get("minimum_completed_rounds", 1)
+            valid = (early.get("enabled") is True and type(minimum) is int
+                     and len(rounds) >= minimum and state.get("receipt")
+                     and state.get("blocking_open") == 0
+                     and (verdict["action"], verdict["reason"]) in (
+                         ("CONTINUE", None), ("STOP", "BUDGET_ITER"), ("ASK", CYCLE_CAP_REASON))
+                     and all(record.get(k) is not None for k in _EARLY_CLOSE_FIELDS)
+                     and isinstance(record.get("authorization_reason"), str)
+                     and record["authorization_reason"].strip()
+                     and isinstance(record.get("confirmed_by"), str) and record["confirmed_by"].strip()
+                     and record.get("review_assurance") == REVIEW_ASSURANCE_REDUCED)
+        else:
+            valid = (verdict["action"], verdict["result"], verdict["reason"]) == ("STOP", result, reason)
+        if not valid:
+            return ["critical close result/reason contradicts its authenticated review verdict"]
+        if reason in (EARLY_CLOSE_REASON, CONVERGED_RESIDUAL_REASON):
+            last = rounds[-1] if rounds else {}
+            if (record.get("completed_rounds") != len(rounds)
+                    or record.get("survived_by_severity") != last.get("survived_by_severity")
+                    or list(record.get("lens_receipts") or []) != list(last.get("lens_receipts") or [])):
+                return ["critical close snapshot receipts do not match the final review"]
+        if reason == CONVERGED_RESIDUAL_REASON:
+            state = verdict["convergence"]
+            expected = {k: state[k] for k in ("blocking_open", "accepted_residual", "nonblocking")}
+            if (sum(expected.values()) != verdict["survived"]
+                    or record.get("residual") != expected
+                    or record.get("accepted_decisions") != accepted_decision_refs(verdict["critical"])
+                    or record.get("sidecar_sha256") != (rounds[-1].get("sidecar") or {}).get("sha256")
+                    or record.get("review_assurance") != REVIEW_ASSURANCE_POLICY):
+                return ["critical residual close is not bound to its actual decisions and sidecar"]
+    return []
 
 
 def critical_state(records, run_id):
@@ -629,6 +986,20 @@ def critical_state(records, run_id):
     state = {"iteration": None, "listed": [], "known": True, "pending": [], "fix": [],
              "accept": [], "decisions": []}
     if not rounds:
+        if run_policy(records, run_id).get("critical_p2_policy_version") == 2:
+            try:
+                _opened, previous, inventory = _review_rounds().critical_prior(records, run_id)
+                if previous and previous.get("run_id") != run_id:
+                    previous_policy = run_policy(records, previous["run_id"])
+                    if previous_policy.get("critical_p2_policy_version") == 2:
+                        state = critical_state(records, previous["run_id"])
+                    else:
+                        state["listed"] = [{k: e[k] for k in ("id", "claim_sha256", "category", "origin")}
+                                           for e in (inventory or {}).get("active", [])]
+                        state["pending"] = [e["id"] for e in state["listed"]]
+                    state["source_run_id"] = previous["run_id"]
+            except (ValueError, KeyError, TypeError):
+                state["known"] = False
         return state
     last = rounds[-1]
     state["iteration"] = last.get("iteration")
@@ -649,8 +1020,14 @@ def critical_state(records, run_id):
         key = (record.get("finding_id"), record.get("claim_sha256"))
         if key not in applied and record.get("choice") in CRITICAL_CHOICES:
             applied[key] = record
+    inventory = (last.get("receipt") or {}).get("critical_inventory") or {}
+    carried = {e["id"]: e.get("decision") for e in inventory.get("active", [])}
     for item in listed:
         decision = applied.get((item["id"], item["claim_sha256"]))
+        if run_policy(records, run_id)["critical_p2_policy_version"] == 2:
+            if decision and decision.get("origin") != item.get("origin"):
+                decision = None
+            decision = decision or carried.get(item["id"])
         if decision is None:
             state["pending"].append(item["id"])
         else:
@@ -659,7 +1036,7 @@ def critical_state(records, run_id):
     return state
 
 
-def convergence(records, run_id, policy=None, critical=None):
+def convergence(records, run_id, policy=None, critical=None, _check_terminal=True):
     """마지막 라운드가 수렴인가. `all` 은 생존 0, `blocking` 은 통일 수렴식이다.
 
     `blocking_open` = 차단 심각도 생존 + 결정 없는 크리티컬 + 「수정」으로 정한 크리티컬,
@@ -671,12 +1048,35 @@ def convergence(records, run_id, policy=None, critical=None):
     rounds = _rounds(records, run_id)
     out = {"survived": 0, "receipt": False, "blocking_open": 0, "accepted_residual": 0,
            "nonblocking": 0, "refute_pending": 0, "unexplored": 0, "converged": False,
-           "reason": None}
+           "reason": None, "evidence_issues": []}
+    if (policy.get("critical_p2_policy_version") is not None
+            and (type(policy["critical_p2_policy_version"]) is not int
+                 or policy["critical_p2_policy_version"] != 2)):
+        return out
     if not rounds:
         return out
     last = rounds[-1]
+    if not isinstance(last.get("receipt"), dict):
+        out["evidence_issues"].append({"code": "sidecar_missing"})
     survived = int(last.get("survived", 0) or 0)
     out["survived"] = survived
+    version2 = policy.get("critical_p2_policy_version") == 2 and policy["converge_on"] == "blocking" and "P2" not in policy["severity_block"]
+    if version2:
+        verify = critical_receipt_issues if _check_terminal else _critical_round_receipt_issues
+        if verify(records, run_id):
+            return out
+        receipt = last.get("receipt") or {}
+        opened = _open_record(records, run_id) or {}
+        expected = opened.get("lenses") or (opened.get("cfg") or {}).get("lenses") or []
+        missing = [name for name in expected if name not in (last.get("lens_receipts") or [])]
+        if missing:
+            out["evidence_issues"].append({"code": "lenses_missing", "names": missing})
+        for name in ("refute_pending", "unexplored"):
+            out[name] = receipt.get(name, 0)
+            if out[name]:
+                out["evidence_issues"].append({"code": name, "count": out[name]})
+        if out["evidence_issues"]:
+            return out
     if survived == 0:
         out.update({"converged": True, "reason": "CONVERGED"})
         return out
@@ -715,10 +1115,15 @@ def pending_critical(records, run_id):
     policy = run_policy(records, run_id)
     if policy["converge_on"] != "blocking" or "P2" in policy["severity_block"]:
         return []
+    if policy.get("critical_p2_policy_version") == 2:
+        opened = _open_record(records, run_id) or {}
+        verdict = loop_verdict(records, run_id, opened.get("cfg") or {}, opened.get("risk"))
+        if (verdict["action"], verdict["reason"]) != ("ASK", CRITICAL_P2_REASON):
+            return []
     return critical_state(records, run_id)["pending"]
 
 
-def loop_verdict(records, run_id, cfg, risk):
+def loop_verdict(records, run_id, cfg, risk, _check_terminal=True):
     """`next` 의 판정. 레코드 목록만 받는 순수 함수다.
 
     `next`(권고), `decide`·close 의 CLI 검사와 잠금 안 검사, SessionStart 재진입 문맥이 같은 판정을
@@ -729,6 +1134,7 @@ def loop_verdict(records, run_id, cfg, risk):
     `cfg`·`risk` 는 예산·반복 상한에만 쓴다. 수렴 정책은 open 스냅샷(`run_policy`)이다.
     반환 `basis` 는 판정 근거의 언어 중립 이름이고, 문장은 호출하는 쪽이 만든다.
     """
+    cfg, risk = _verdict_context(records, run_id, cfg, risk)
     rounds = _rounds(records, run_id)
     budget = _tier_int(cfg, "budget_tokens", risk)
     max_iter = _tier_int(cfg, "max_iterations", risk)
@@ -744,13 +1150,21 @@ def loop_verdict(records, run_id, cfg, risk):
         verdict.update({"action": action, "result": result, "reason": reason, "basis": basis})
         return verdict
 
+    version = policy.get("critical_p2_policy_version")
+    if version is not None and (type(version) is not int or version != 2):
+        return _set("STOP", "BLOCKED", "INVALID_CRITICAL_POLICY", "receipt_missing")
+    version2 = version == 2 and policy["converge_on"] == "blocking" and "P2" not in policy["severity_block"]
+    if version2:
+        verify = critical_receipt_issues if _check_terminal else _critical_round_receipt_issues
+        if verify(records, run_id):
+            return _set("STOP", "BLOCKED", "INVALID_CRITICAL_RECEIPT", "receipt_missing")
     if not rounds:
         # 앞 run 들이 사이클 상한을 다 쓴 뒤 새 run 을 열었다. 라운드를 열기 전에 사람이 정해야 한다.
         if cycle is not None and cycle["reached"]:
             return _set("ASK", None, CYCLE_CAP_REASON, "cycle_cap")
         return _set("CONTINUE", None, None, "no_rounds")
     critical = critical_state(records, run_id)
-    state = convergence(records, run_id, policy, critical)
+    state = convergence(records, run_id, policy, critical, _check_terminal=False)
     converged = state["converged"]
     # Fast run 의 최소 라운드보다 먼저 수렴하면 Fast review 가 그 Loop 를 거부한다. 승인으로 닫으면
     # 다시 열 수 없으니, 최소치까지는 수렴으로 보지 않는다.
@@ -762,11 +1176,18 @@ def loop_verdict(records, run_id, cfg, risk):
         return _set("STOP", "BLOCKED", "BLOCKED_ARCH", "arch_escalated")
     if budget is not None and verdict["tokens"] >= budget:
         return _set("STOP", "BLOCKED", "BUDGET_TOK", "over_budget")
+    verify = critical_receipt_issues if _check_terminal else _critical_round_receipt_issues
+    if version2 and verify(records, run_id):
+        return _set("STOP", "BLOCKED", "INVALID_CRITICAL_RECEIPT", "receipt_missing")
+    confirmation = (rounds[-1].get("receipt") or {}).get("critical_confirmation") or {}
+    final_critical = (confirmation.get("complete") is True
+                      and confirmation.get("automatic_blocking") == 0
+                      and (fast_min is None or len(rounds) >= fast_min))
     if (policy["converge_on"] == "blocking" and "P2" not in policy["severity_block"]
-            and critical["pending"]):
+            and critical["pending"] and (not version2 or final_critical)):
         return _set("ASK", None, CRITICAL_P2_REASON, "critical_pending")
     if max_iter is not None and len(rounds) >= max_iter:
-        if converged:
+        if effective if version2 else converged:
             return _set("STOP", "APPROVED", state["reason"], "max_iter_converged")
         return _set("STOP", "BLOCKED", "BUDGET_ITER", "max_iter_unresolved")
     # 사이클 상한은 run 반복 상한 다음이다. 둘 다 닿았으면 run 이 먼저 BLOCKED 로 끝나고, 새 run 이
@@ -842,6 +1263,32 @@ def record_round(root, run_id, iteration, found, survived, accepted, arch=0, tok
             raise AuditWriteError(
                 f"run {run_id!r} has critical P2 finding(s) awaiting a decision: {pending}; "
                 "record each with `sage review-loop decide --finding <id> --claim <hash> --fix|--accept`")
+
+        policy = run_policy(prior, run_id)
+        if policy.get("critical_p2_policy_version") not in (None, 2):
+            raise AuditWriteError("unknown critical_p2_policy_version")
+        if (policy.get("critical_p2_policy_version") == 2 and policy["converge_on"] == "blocking"
+                and "P2" not in policy["severity_block"]):
+            opened = _open_record(prior, run_id) or {}
+            verdict = loop_verdict(prior, run_id, opened.get("cfg") or {}, opened.get("risk"))
+            if verdict["action"] == "STOP" and verdict["result"] == "BLOCKED":
+                raise AuditWriteError("review round forbidden after " + str(verdict["reason"]))
+            rr = _review_rounds()
+            doc, issue = rr.load(root, _record.get("sidecar"))
+            if doc is None:
+                # Counts-only input is never evidence of critical coverage or convergence.
+                raise AuditWriteError("critical coverage requires a hash-verified findings sidecar: " + issue)
+            derived = rr.derive(doc, critical_fixed=True)
+            if any(_record.get(k) != derived[k] for k in ("found", "survived", "accepted", "arch", "survived_by_severity")):
+                raise AuditWriteError("critical sidecar counts disagree with round")
+            _verify_critical_sources(root, prior, doc)
+            try:
+                expected = rr.critical_receipt(prior, run_id, doc, _record["sidecar"], policy,
+                                               _record.get("lens_receipts"))
+            except rr.SidecarError as exc:
+                raise AuditWriteError(str(exc)) from None
+            if _record.get("receipt") != expected:
+                raise AuditWriteError("critical inventory/confirmation changed before the locked append")
 
     return _append(audit_path(root), record, validator=_open_and_not_closed)
 
@@ -921,9 +1368,26 @@ def record_decision(root, run_id, kind, choice, reason, decided_by, extend=None,
                 f"{CYCLE_CAP_REASON}; nothing to decide")
         rec.update({"cycle_stem": state["stem"], "cycle_rounds": state["rounds"],
                     "cap_before": state["cap"], "cap_after": state["cap"] + extend})
+        if run_policy(prior, run_id).get("critical_p2_policy_version") == 2:
+            issues = _review_decision_issues(prior, run_id, rec, verdict=verdict)
+            if issues:
+                raise AuditWriteError("; ".join(issues))
 
     def _critical_open(prior, mine, rec):
         verdict = _verdict(prior, mine)
+        if run_policy(prior, run_id).get("critical_p2_policy_version") == 2:
+            critical = verdict.get("critical") or {}
+            item = next((e for e in critical.get("listed", []) if e["id"] == finding_id), {})
+            rounds = _rounds(prior, run_id)
+            last = rounds[-1] if rounds else {}
+            rec.update({"iteration": critical.get("iteration"), "round_hash": expected_round_hash,
+                        "claim_sha256": expected_claim_sha256, "origin": item.get("origin"),
+                        "category": item.get("category"),
+                        "sidecar_sha256": (last.get("sidecar") or {}).get("sha256")})
+            issues = _review_decision_issues(prior, run_id, rec, verdict=verdict)
+            if issues:
+                raise AuditWriteError("; ".join(issues))
+            return
         if (verdict["action"], verdict["reason"]) != ("ASK", CRITICAL_P2_REASON):
             raise AuditWriteError(
                 f"run {run_id!r} is at {verdict['action']} {verdict['reason']}, not ASK "
@@ -944,8 +1408,134 @@ def record_decision(root, run_id, kind, choice, reason, decided_by, extend=None,
         rec.update({"iteration": critical["iteration"], "round_hash": last.get("record_hash"),
                     "claim_sha256": item["claim_sha256"], "category": item.get("category"),
                     "sidecar_sha256": sidecar.get("sha256")})
+        if "origin" in item:
+            rec["origin"] = item["origin"]
 
     return _append(audit_path(root), record, validator=_cap_reached)
+
+
+def _review_structure_issues(records):
+    issues = integrity_from_records(records, [], _check_policy=False)
+    seen = set()
+    for record in records:
+        run_id, event = record.get("run_id"), record.get("event")
+        if (not isinstance(run_id, str) or not run_id
+                or event not in ("loop_open", *_RUN_EVENTS)
+                or (run_id not in seen and event != "loop_open")):
+            return ["invalid review event or activity before loop_open"]
+        seen.add(run_id)
+    return issues
+
+
+def _user_stop_issues(prefix, record, *, _stamped=True):
+    run_id = record.get("run_id")
+    mine = [r for r in prefix if r.get("run_id") == run_id]
+    rounds = _rounds(prefix, run_id)
+    if (sum(r.get("event") == "loop_open" for r in mine) != 1
+            or any(r.get("event") == "loop_close" for r in mine)
+            or _review_structure_issues(mine)):
+        return ["user stop requires one structurally valid, live review run"]
+    version = run_policy(prefix, run_id).get("critical_p2_policy_version")
+    if ((version is not None and (type(version) is not int or version != 2))
+            or _critical_round_receipt_issues(prefix, run_id)
+            or _critical_decision_receipt_issues(prefix, run_id)):
+        return ["user stop has invalid recorded review evidence"]
+    for r in rounds:
+        if (any(not _is_count(r.get(k)) for k in ("iteration", "found", "survived", "accepted", "arch", "tokens"))
+                or r["survived"] > r["found"] or r["accepted"] > r["survived"]
+                or ("receipt" in r and not isinstance(r["receipt"], dict))
+                or ("survived_by_severity" in r and severity_receipt_issues(r["survived_by_severity"], r["survived"]))):
+            return ["user stop has malformed recorded round/receipt"]
+        if "receipt" in r:
+            receipt = r["receipt"]
+            if (any(not _is_count(receipt.get(k)) for k in
+                    ("critical", "refute_pending", "unexplored", "residual", "refuted_out_of_scope", "unclosed"))
+                    or receipt["critical"] > r["survived"]
+                    or receipt["refute_pending"] > r["survived"]
+                    or receipt["residual"] + r["accepted"] > r["survived"]
+                    or receipt["refuted_out_of_scope"] > r["found"] - r["survived"]
+                    or _critical_listed(r) is None):
+                return ["user stop has malformed recorded receipt"]
+    cancel = record.get("cancellation")
+    if not isinstance(cancel, dict):
+        return ["USER_STOPPED requires a cancellation object"]
+    if (record.get("event") != "loop_close" or record.get("result") != "BLOCKED"
+            or record.get("reason") != USER_STOP_REASON
+            or type(record.get("iterations")) is not int or record["iterations"] != len(rounds)
+            or type(cancel.get("version")) is not int or cancel["version"] != ABORT_CONTRACT_VERSION
+            or type(cancel.get("completed_rounds")) is not int or cancel["completed_rounds"] != len(rounds)
+            or cancel.get("confirmation") != USER_STOP_REASON
+            or cancel.get("attestation") != "self_asserted_local"
+            or cancel.get("last_event_hash") != _record_hash(mine[-1])
+            or any(not isinstance(cancel.get(k), str) or not cancel[k].strip()
+                   for k in ("reason", "confirmed_by"))):
+        return ["invalid USER_STOPPED cancellation contract"]
+    if _stamped and (any(field not in record for field in _CHAIN_FIELDS)
+                     or _chain_states(prefix + [record]).get(run_id) is not True):
+        return ["USER_STOPPED terminal requires its canonical hash chain"]
+    if "seq" in record or "chain_version" in record:
+        if _seq_ok([r.get("seq") for r in mine] + [record.get("seq")]) is False:
+            return ["invalid user stop sequence"]
+    return []
+
+
+def _terminal_contract_issues(records, run_id):
+    issues = []
+    stopped = False
+    for index, record in enumerate(records):
+        if record.get("run_id") != run_id:
+            continue
+        if stopped and record.get("event") in (*_RUN_EVENTS, "loop_open"):
+            issues.append("activity after USER_STOPPED")
+        if record.get("reason") == USER_STOP_REASON and record.get("event") == "loop_close":
+            issues.extend(_user_stop_issues(records[:index], record))
+            stopped = True
+        elif "cancellation" in record:
+            issues.append("cancellation is only valid for USER_STOPPED")
+    return issues
+
+
+def _live_review_opens(records):
+    # Pure helper used by open, compact and Fast mutation guards. Invalid stops never hide runs.
+    summary = summarize_records(records, [])
+    if _review_structure_issues(records) or any(
+            not e["clean"] or e.get("terminal_contract_issues") for e in summary["runs"].values()):
+        raise AuditWriteError("invalid review audit/history; cannot determine live review runs")
+    return [r for r in records if r.get("event") == "loop_open"
+            and not summary["runs"][r["run_id"]]["closed"]]
+
+
+def abort_loop(root, run_id, *, reason, confirmed_by, confirm, now=None):
+    # Lazy import keeps pure installed readers independent from the engine package.
+    for name, value in (("reason", reason), ("confirmed_by", confirmed_by)):
+        if not isinstance(value, str) or not value.strip():
+            raise AuditWriteError(name + " must be a non-empty line")
+    if confirm != USER_STOP_REASON:
+        raise AuditWriteError("confirm must be exactly " + USER_STOP_REASON)
+    t = time.time() if now is None else now
+    record = {"event": "loop_close", "run_id": run_id, "ts": _iso(t), "epoch": int(t),
+              "result": "BLOCKED", "reason": USER_STOP_REASON}
+
+    def validate(prior, rec):
+        try:
+            from sage.review_abort_compat import require_compatible_abort
+            require_compatible_abort(root, __file__, ABORT_CONTRACT_VERSION)
+        except (ImportError, OSError, ValueError) as exc:
+            raise AuditWriteError("USER_STOPPED needs compatible SAGE package/runtime; run sage upgrade: " + str(exc)) from exc
+        mine = [r for r in prior if r.get("run_id") == run_id]
+        if not mine:
+            raise AuditWriteError("review run was never opened")
+        rec["iterations"] = len(_rounds(prior, run_id))
+        rec["cancellation"] = {"version": ABORT_CONTRACT_VERSION,
+            "reason": reason, "confirmed_by": confirmed_by, "confirmation": confirm,
+            "attestation": "self_asserted_local", "last_event_hash": _record_hash(mine[-1]),
+            "completed_rounds": rec["iterations"]}
+        issues = (critical_receipt_issues(prior, run_id)
+                  + _terminal_contract_issues(prior, run_id)
+                  + _user_stop_issues(prior, rec, _stamped=False))
+        if issues:
+            raise AuditWriteError("; ".join(issues))
+    return _append(audit_path(root), record, validator=validate)
 
 
 def close_loop(root, run_id, result, reason, iterations, now=None, reviewer_actual=None,
@@ -955,6 +1545,8 @@ def close_loop(root, run_id, result, reason, iterations, now=None, reviewer_actu
     비교해 audit_summary 가 degraded 를 파생(7차 배치3: cross-model 폴백 침묵 차단).
     residual=`CONVERGED_RESIDUAL` close 의 잔여 기록(그 사유에만 필수). cfg·risk=`next` 가 판정에 쓴
     값(잔여 승인의 잠금 안 재판정용, 없으면 open 스냅샷)."""
+    if reason == USER_STOP_REASON:
+        raise AuditWriteError("USER_STOPPED requires sage review-loop abort / abort_loop")
     t = time.time() if now is None else now
     rec = {"event": "loop_close", "run_id": run_id, "ts": _iso(t), "epoch": int(t),
            "result": result, "reason": reason, "iterations": int(iterations)}
@@ -1039,11 +1631,27 @@ def close_loop(root, run_id, result, reason, iterations, now=None, reviewer_actu
             raise AuditWriteError(f"run {run_id!r} is already closed")
         # 크리티컬 P2 결정을 기다리는 동안에는 아키텍처·예산 STOP 말고는 닫지 않는다. 그 둘은 판정
         # 순위가 크리티컬 질문보다 앞이라 정상 종료다.
-        pending = pending_critical(prior, run_id)
-        if pending and reason not in ("BLOCKED_ARCH", "BUDGET_TOK"):
+        policy_now = run_policy(prior, run_id)
+        if policy_now.get("critical_p2_policy_version") not in (None, 2):
+            raise AuditWriteError("unknown critical_p2_policy_version")
+        v2 = policy_now.get("critical_p2_policy_version") == 2 and "P2" not in policy_now["severity_block"]
+        pending = (critical_state(prior, run_id)["pending"] if v2 else pending_critical(prior, run_id))
+        allowed_block = result == "BLOCKED" and reason in ("BLOCKED_ARCH", "BUDGET_TOK")
+        if v2 and result == "BLOCKED" and reason in ("BUDGET_ITER", CYCLE_CAP_REASON):
+            op = _open_record(prior, run_id) or {}
+            v = loop_verdict(prior, run_id, op.get("cfg") or {}, op.get("risk"))
+            allowed_block = v["reason"] == reason
+        if pending and not allowed_block:
             raise AuditWriteError(
                 f"run {run_id!r} has critical P2 finding(s) awaiting a decision: {pending}; "
                 "record each with `sage review-loop decide --finding <id> --claim <hash> --fix|--accept`")
+        if v2 and result == "APPROVED":
+            op = _open_record(prior, run_id) or {}
+            current = loop_verdict(prior, run_id, op.get("cfg") or {}, op.get("risk"))
+            if (critical_receipt_issues(prior, run_id)
+                    or (reason != EARLY_CLOSE_REASON and
+                        (current["action"], current["result"], current["reason"]) != ("STOP", "APPROVED", reason))):
+                raise AuditWriteError("critical policy 2 approval requires complete authenticated review evidence")
         # `blocking` run 에서 생존이 남은 승인은 잔여 승인뿐이다. `CONVERGED`·`DRY` 로 닫으면 잔여를 안은
         # 승인이 보증 저하 없이 일반 승인으로 남는다 — 종료 검산 mode(advisory)와 무관하게 막는다.
         if (result == "APPROVED" and reason in ("CONVERGED", "DRY")
@@ -1053,6 +1661,10 @@ def close_loop(root, run_id, result, reason, iterations, now=None, reviewer_actu
                 raise AuditWriteError(
                     f"run {run_id!r} was opened with converge_on: blocking and findings survive; "
                     f"approve it with {CONVERGED_RESIDUAL_REASON} (reduced assurance), not {reason}")
+        if v2:
+            terminal_issues = critical_receipt_issues(prior + [rec], run_id)
+            if terminal_issues:
+                raise AuditWriteError("; ".join(terminal_issues))
         if reason == CONVERGED_RESIDUAL_REASON:
             _residual_still_holds(prior, mine)
             return
@@ -1204,12 +1816,23 @@ def summarize_records(recs, file_issues):
             # 조기 종료는 일반 승인과 같은 result 토큰을 쓴다. 게이트가 둘을 구분하려면 종료
             # 사유와 보증 수준이 요약에 실려야 한다 — 없으면 06 이 두 승인을 같게 본다.
             e["close_reason"] = r.get("reason")
+            if "cancellation" in r:
+                e["cancellation"] = r["cancellation"]
             e["review_assurance"] = r.get("review_assurance")
             e["completed_rounds"] = r.get("completed_rounds")
             e["configured_max_iterations"] = r.get("configured_max_iterations")
             e["survived_by_severity"] = r.get("survived_by_severity")
     for rid, e in summary.items():
         e["clean"] = (e["opens"] == 1 and e["closes"] <= 1)
+        version = run_policy(recs, rid).get("critical_p2_policy_version")
+        if version is not None:
+            e["critical_policy_issues"] = (["unknown critical_p2_policy_version"]
+                if type(version) is not int or version != 2 else critical_receipt_issues(recs, rid))
+            if e["critical_policy_issues"]:
+                e["clean"] = False
+        e["terminal_contract_issues"] = _terminal_contract_issues(recs, rid)
+        if e["terminal_contract_issues"]:
+            e["clean"] = False
         e["seq_ok"] = _seq_ok(seqs.get(rid) or [])
         e["chain_ok"] = chain_states.get(rid)
         req, act = e["reviewer_requested"], e["reviewer_actual"]
@@ -1264,7 +1887,7 @@ def integrity_issues(root):
 _RUN_EVENTS = ("round", "loop_close", DECISION_EVENT)
 
 
-def integrity_from_records(recs, file_issues):
+def integrity_from_records(recs, file_issues, *, _check_policy=True):
     """`integrity_issues` 의 판정부. 파일을 모르는 순수 함수."""
     issues = [_diagnostic("loop_audit.malformed_line", evidence=issue) for issue in file_issues]
     opens, closes = {}, {}
@@ -1300,6 +1923,24 @@ def integrity_from_records(recs, file_issues):
     for rid, state in _chain_states(recs).items():
         if state is False:
             issues.append(_diagnostic("loop_audit.hash_chain_mismatch", run_id=repr(rid)))
+    # Internal structure checks must not discard the full-prefix origin context or
+    # recursively replay cancellation terminals. Public callers keep all checks.
+    if not _check_policy:
+        return issues
+    for rid in opens:
+        terminal_issues = _terminal_contract_issues(recs, rid)
+        if terminal_issues:
+            issues.append(_diagnostic("loop_audit.terminal_contract_invalid", run_id=repr(rid),
+                                      evidence="; ".join(terminal_issues)))
+        version = run_policy(recs, rid).get("critical_p2_policy_version")
+        if version is None:
+            continue
+        policy_issues = (["unknown critical_p2_policy_version"]
+                         if type(version) is not int or version != 2
+                         else critical_receipt_issues(recs, rid))
+        if policy_issues:
+            issues.append(_diagnostic("loop_audit.critical_policy_invalid", run_id=repr(rid),
+                                      evidence="; ".join(policy_issues)))
     return issues
 
 

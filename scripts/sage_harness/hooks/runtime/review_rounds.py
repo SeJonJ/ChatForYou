@@ -39,7 +39,7 @@ MAX_NAME = 200
 _SOURCE_KINDS = ("lens", "peer")
 _VERDICTS = ("refuted", "upheld", "uncertain")
 _DROP_REASONS = ("not_a_defect", "out_of_scope_preexisting", "insufficient_evidence")
-_STATUSES = ("survived", "refuted")
+_STATUSES = ("survived", "refuted", "fixed")
 _TRIAGES = ("local", "architecture_change")
 _DISPOSITIONS = ("fix", "residual", "rejected", "pending")
 _MEASURED = ("measured", "estimated", "absent")
@@ -61,7 +61,7 @@ _TOP_KEYS = {"schema", "run_id", "iteration", "packet", "usage", "unexplored", "
              "closure"}
 _FINDING_KEYS = {"id", "source", "file", "line", "severity", "critical", "critical_category",
                  "preexisting", "exposure", "claim", "refute", "refute_pending", "status", "triage",
-                 "disposition", "closes", "ledger_ref"}
+                 "disposition", "closes", "ledger_ref", "critical_review"}
 # 크리티컬급 = P0·P1 이거나 크리티컬 표시(P2)가 있는 지적. 변경 전 결함이라도 노출이 바뀌면 버리지 못한다.
 # 수렴에 쓰는 `severity_block` 과 일부러 분리한다 — 그 값을 낮추면 P0 보호가 빠지고, 높이면 P3 까지 막힌다.
 _CRITICAL_GRADE = ("P0", "P1")
@@ -242,7 +242,7 @@ def _finding(issues, index, raw, seen_ids):
     if category is not None and (not isinstance(category, str) or not _CATEGORY.match(category)):
         issues.append(f"{where}.critical_category must look like a lower_snake_case id or be null")
         category = None
-    return {
+    result = {
         "id": fid,
         "source": source,
         "file": _text(issues, f"{where}.file", raw.get("file"), MAX_TEXT, required=False),
@@ -265,6 +265,48 @@ def _finding(issues, index, raw, seen_ids):
         "closes": [item for item in closes if isinstance(item, str)],
         "ledger_ref": ledger_ref,
     }
+    if "critical_review" in raw:
+        review = raw["critical_review"]
+        if not isinstance(review, dict):
+            issues.append(f"{where}.critical_review must be an object")
+        else:
+            _unknown_keys(issues, f"{where}.critical_review", review,
+                          {"origin", "classification_votes", "reason", "resolution"})
+            origin = review.get("origin")
+            if not valid_origin(origin):
+                issues.append(f"{where}.critical_review.origin is invalid")
+            votes = review.get("classification_votes", [])
+            if not isinstance(votes, list):
+                issues.append(f"{where}.classification_votes must be a list")
+                votes = []
+            seen = set()
+            for vote in votes:
+                if (not isinstance(vote, dict) or set(vote) != {"refuter", "verdict", "reason"}
+                        or not isinstance(vote.get("refuter"), str) or not vote["refuter"].strip()
+                        or vote.get("verdict") not in ("critical", "noncritical", "uncertain")
+                        or not isinstance(vote.get("reason"), str) or not vote["reason"].strip()):
+                    issues.append(f"{where}.classification_votes needs refuter, verdict and evidence")
+                elif vote["refuter"] in seen:
+                    issues.append(f"{where}.classification_votes duplicates a refuter")
+                else:
+                    seen.add(vote["refuter"])
+            reason = review.get("reason")
+            if reason is not None:
+                _text(issues, f"{where}.critical_review.reason", reason, MAX_TEXT)
+            result["critical_review"] = {"origin": origin, "classification_votes": votes,
+                                         "reason": reason}
+            if "resolution" in review:
+                resolution = review["resolution"]
+                if not valid_resolution(resolution):
+                    issues.append(f"{where}.critical_review.resolution needs a change and evidenced verification votes")
+                result["critical_review"]["resolution"] = resolution
+    if result["status"] == "fixed" and not (
+            result["severity"] == "P2" and result["critical"]
+            and (result.get("critical_review") or {}).get("resolution")):
+        issues.append(f"{where}: fixed is only for a carried Critical P2 with resolution evidence")
+    if result["status"] != "fixed" and (result.get("critical_review") or {}).get("resolution"):
+        issues.append(f"{where}: resolution evidence requires status fixed")
+    return result
 
 
 def validate(doc, run_id=None, iteration=None):
@@ -371,10 +413,13 @@ def parse(data, run_id=None, iteration=None):
     return normalized
 
 
-def derive(doc):
+def derive(doc, critical_fixed=False):
     """감사 라운드 기록에 쓸 값. 손으로 쓰던 개수와 영수증을 여기서 산출한다."""
     findings = doc["findings"]
-    survived = [item for item in findings if item["status"] == "survived"]
+    # A fixed claim remains counted as live unless the policy-2 consumer explicitly
+    # validates its exact authority and verification receipt.
+    survived = [item for item in findings if item["status"] == "survived"
+                or (item["status"] == "fixed" and not critical_fixed)]
     refuted = [item for item in findings if item["status"] == "refuted"]
     by_severity = {key: 0 for key in SEVERITIES}
     for item in survived:
@@ -420,6 +465,11 @@ def policy_issues(doc, policy):
     allowed = set(policy.get("critical_p2") or [])
     for item in doc["findings"]:
         where = f"finding {item['id']}"
+        if item["status"] == "fixed" and not (
+                policy.get("critical_p2_policy_version") == 2
+                and policy.get("converge_on") == "blocking"
+                and "P2" not in policy.get("severity_block", [])):
+            issues.append(f"{where}: fixed requires policy 2 Critical P2 review")
         if item["critical"] and item["severity"] != "P2":
             issues.append(f"{where}: critical marks a P2 only (severity {item['severity']})")
         if item["critical"] and item["critical_category"] not in allowed:
@@ -440,6 +490,234 @@ def policy_issues(doc, policy):
                           "out_of_scope_preexisting only when exposure is 'unchanged' (this change "
                           "touched it or changed its reach)")
     return issues
+
+
+# Policy 2 keeps only the live inventory and this round's transitions in each receipt.
+_ORIGIN_KEYS = ("cycle_stem", "origin_run_id", "origin_sidecar_sha256",
+                "origin_finding_id", "original_claim_sha256")
+
+
+def valid_origin(origin):
+    return (isinstance(origin, dict) and set(origin) == set(_ORIGIN_KEYS)
+            and cycle_binding.normalize_stem(origin.get("cycle_stem")) is not None
+            and isinstance(origin.get("origin_run_id"), str)
+            and bool(_RUN_ID.fullmatch(origin["origin_run_id"]))
+            and isinstance(origin.get("origin_finding_id"), str)
+            and 0 < len(origin["origin_finding_id"]) <= 64
+            and all(isinstance(origin.get(k), str) and _HEX64.fullmatch(origin[k])
+                    for k in ("origin_sidecar_sha256", "original_claim_sha256")))
+
+
+def origin_key(origin):
+    return tuple(origin[k] for k in _ORIGIN_KEYS)
+
+
+def _majority(votes, verdict, configured=1):
+    return (bool(votes) and all(isinstance(v, dict) and isinstance(v.get("refuter"), str)
+                              and v["refuter"].strip() and isinstance(v.get("reason"), str)
+                              and v["reason"].strip() for v in votes)
+            and len({v["refuter"] for v in votes}) == len(votes)
+            and sum(v.get("verdict") == verdict for v in votes) * 2 > max(len(votes), configured))
+
+
+def valid_resolution(resolution):
+    if not (isinstance(resolution, dict) and set(resolution) == {"change", "verification"}
+            and isinstance(resolution["change"], str) and resolution["change"].strip()
+            and len(resolution["change"]) <= MAX_TEXT
+            and isinstance(resolution["verification"], list) and resolution["verification"]):
+        return False
+    votes = resolution["verification"]
+    return (len(votes) <= MAX_FINDINGS
+            and all(isinstance(v, dict) and set(v) == {"refuter", "verdict", "reason"}
+                    and isinstance(v["refuter"], str) and v["refuter"].strip()
+                    and len(v["refuter"]) <= MAX_NAME
+                    and v["verdict"] in ("verified", "unverified", "uncertain")
+                    and isinstance(v["reason"], str) and v["reason"].strip()
+                    and len(v["reason"]) <= MAX_TEXT for v in votes)
+            and len({v["refuter"] for v in votes}) == len(votes))
+
+
+def critical_prior(records, run_id):
+    """Latest policy-2 inventory in the cycle, including an earlier closed run."""
+    import loop_audit as la
+    opened = la._open_record(records, run_id) or {}
+    stem = opened.get("cycle_stem")
+    runs = {r.get("run_id") for r in records if r.get("event") == "loop_open"
+            and r.get("cycle_stem") == stem}
+    rounds = [r for r in records if r.get("event") == "round" and r.get("run_id") in runs]
+    last = rounds[-1] if rounds else None
+    inventory = (last or {}).get("receipt", {}).get("critical_inventory")
+    if last and inventory is None:
+        receipt = last.get("receipt") or {}
+        listed = receipt.get("critical_findings")
+        if listed is None and receipt.get("critical", 0):
+            raise SidecarError("legacy critical inventory lacks a verifiable finding list")
+        active = []
+        for entry in listed or []:
+            origin = {"cycle_stem": stem, "origin_run_id": last["run_id"],
+                      "origin_sidecar_sha256": (last.get("sidecar") or {}).get("sha256"),
+                      "origin_finding_id": entry.get("id"),
+                      "original_claim_sha256": entry.get("claim_sha256")}
+            if not valid_origin(origin):
+                raise SidecarError("legacy critical inventory lacks a verifiable source origin")
+            active.append({**entry, "origin": origin, "impact_sha256": None,
+                           "introduced": False, "outcome": "maintained"})
+        inventory = {"active": active, "terminal": []}
+    return opened, last, inventory
+
+
+def critical_confirmation_origins(records, run_id, current_keys):
+    """Current coverage plus authenticated terminal history; never a new review round.
+
+    A reactivated origin stops being terminal. Live inventory coverage is checked
+    separately, so historical terminal evidence cannot hide a missing active item.
+    """
+    import loop_audit as la
+    opened = la._open_record(records, run_id) or {}
+    stem = opened.get("cycle_stem")
+    members = set()
+    for record in records:
+        if record.get("event") == "loop_open" and record.get("cycle_stem") == stem:
+            policy = la.run_policy(records, record["run_id"])
+            if (policy.get("critical_p2_policy_version") == 2
+                    and policy["converge_on"] == "blocking" and "P2" not in policy["severity_block"]):
+                members.add(record["run_id"])
+    settled = set()
+    for record in records:
+        if record.get("event") != "round" or record.get("run_id") not in members:
+            continue
+        inventory = (record.get("receipt") or {}).get("critical_inventory") or {}
+        for entry in inventory.get("terminal", []):
+            if entry["origin"]["cycle_stem"] == stem:
+                settled.add(origin_key(entry["origin"]))
+        for entry in inventory.get("active", []):
+            settled.discard(origin_key(entry["origin"]))
+    return set(current_keys) | settled
+
+
+def critical_receipt(records, run_id, doc, sidecar_ref, policy, lens_receipts=None):
+    """Derive coverage and confirmation from authenticated prior receipts and this sidecar.
+
+    Both the CLI and locked writer call this function. No decision or caller-supplied
+    inventory can erase an earlier live origin.
+    """
+    import loop_audit as la
+    opened, previous, inventory = critical_prior(records, run_id)
+    stem = opened.get("cycle_stem")
+    if not isinstance(stem, str):
+        raise SidecarError("policy 2 requires a cycle stem")
+    old = {origin_key(e["origin"]): e for e in (inventory or {}).get("active", [])}
+    configured_refuters = (opened.get("cfg") or {}).get("refuters", 1)
+    if type(configured_refuters) is not int or configured_refuters < 1:
+        configured_refuters = 1
+    catalog = dict(old)
+    for record in records:
+        for entry in (record.get("receipt") or {}).get("critical_inventory", {}).get("terminal", []):
+            if entry.get("origin", {}).get("cycle_stem") == stem:
+                catalog.setdefault(origin_key(entry["origin"]), entry)
+    active, terminal, coverage, seen = [], [], [], set()
+    result = derive(doc, critical_fixed=True)["receipt"]
+    for item in doc["findings"]:
+        review = item.get("critical_review")
+        if review:
+            origin = review["origin"]
+            key = origin_key(origin)
+            if origin["cycle_stem"] != stem or key not in catalog:
+                raise SidecarError(f"finding {item['id']}: unknown critical origin")
+            if key in seen:
+                raise SidecarError("critical origin is duplicated")
+            if claim_sha256(item["claim"]) != origin["original_claim_sha256"]:
+                raise SidecarError("critical origin claim changed; record a new finding and carry the old one")
+        elif item["critical"]:
+            origin = {"cycle_stem": stem, "origin_run_id": run_id,
+                      "origin_sidecar_sha256": sidecar_ref["sha256"],
+                      "origin_finding_id": item["id"],
+                      "original_claim_sha256": claim_sha256(item["claim"])}
+            key = origin_key(origin)
+        else:
+            continue
+        seen.add(key)
+        entry = {"origin": origin, "id": item["id"],
+                 "claim_sha256": claim_sha256(item["claim"]),
+                 "category": item["critical_category"],
+                 "impact_sha256": sha256_hex(json.dumps(
+                     {k: item[k] for k in ("severity", "critical_category",
+                                           "preexisting", "exposure", "claim")},
+                     sort_keys=True, ensure_ascii=False).encode("utf-8")),
+                 "introduced": key not in catalog, "outcome": "maintained"}
+        prior = old.get(key)
+        authority = (prior or {}).get("decision")
+        if prior and previous:
+            for decision in records:
+                if (decision.get("event") == "decision" and decision.get("kind") == "critical_p2"
+                        and decision.get("run_id") == previous["run_id"]
+                        and decision.get("round_hash") == previous.get("record_hash")
+                        and decision.get("finding_id") == prior["id"]
+                        and decision.get("claim_sha256") == prior["claim_sha256"]
+                        and decision.get("origin") == origin):
+                    authority = decision
+        if authority and prior["impact_sha256"] == entry["impact_sha256"]:
+            entry["decision"] = authority
+        if item["status"] == "fixed":
+            resolution = (review or {}).get("resolution")
+            if (not prior or (entry.get("decision") or {}).get("choice") != "fix"
+                    or item["refute_pending"] or not valid_resolution(resolution)
+                    or not _majority(resolution["verification"], "verified", configured_refuters)):
+                raise SidecarError("critical fixed requires exact user fix authority and evidenced verification majority")
+            entry.update(outcome="fixed", resolution=resolution,
+                         evidence=resolution["verification"])
+            terminal.append(entry)
+        elif item["status"] == "refuted":
+            if item["refute_pending"] or not _majority(item["refute"], "refuted", configured_refuters):
+                raise SidecarError("critical refutation requires distinct majority with evidence")
+            entry.update(outcome="refuted", evidence=item["refute"])
+            terminal.append(entry)
+        elif not item["critical"]:
+            if (item["severity"] != "P2" or item["refute_pending"] or not review
+                    or not review.get("reason")
+                    or not _majority(review["classification_votes"], "noncritical", configured_refuters)):
+                raise SidecarError("critical reclassification requires distinct majority with evidence")
+            entry.update(outcome="noncritical", evidence=review["classification_votes"],
+                         reason=review["reason"])
+            terminal.append(entry)
+        else:
+            if key in catalog and key not in old and (not review or not review.get("reason")
+                    or not _majority(review["classification_votes"], "critical", configured_refuters)):
+                raise SidecarError("reactivation requires explicit classification evidence")
+            if item["disposition"] == "fix" and not (entry.get("decision") or {}).get("choice") == "fix":
+                raise SidecarError("critical fix requires final user authorization")
+            active.append(entry)
+        coverage.append({"origin": origin, "outcome": entry["outcome"]})
+    missing = set(old) - seen
+    if missing:
+        raise SidecarError(f"missing carried critical origin(s): {len(missing)}")
+    by_severity = derive(doc, critical_fixed=True)["survived_by_severity"]
+    automatic = sum(by_severity[s] for s in policy["severity_block"])
+    expected_lenses = opened.get("lenses") or (opened.get("cfg") or {}).get("lenses") or []
+    complete = (not result["refute_pending"] and not result["unexplored"]
+                and set(expected_lenses).issubset(set(lens_receipts or [])))
+    prior_confirmation = ((previous or {}).get("receipt") or {}).get("critical_confirmation") or {}
+    baseline = None
+    baseline_origins = []
+    confirmed = False
+    if automatic == 0 and complete:
+        if prior_confirmation.get("eligible") and previous:
+            baseline = prior_confirmation.get("baseline_round_hash") or previous.get("record_hash")
+            baseline_origins = prior_confirmation.get("baseline_origins") or [
+                e["origin"] for e in (inventory or {}).get("active", [])]
+            confirmed_origins = critical_confirmation_origins(records, run_id, seen)
+            confirmed = all(origin_key(o) in confirmed_origins for o in baseline_origins)
+    result["critical_inventory"] = {"active": active, "terminal": terminal}
+    result["critical_findings"] = [{k: e[k] for k in ("id", "claim_sha256", "category", "origin")}
+                                   for e in active]
+    result["critical_confirmation"] = {
+        "eligible": complete and automatic == 0 and bool(active),
+        "baseline_round_hash": baseline, "baseline_origins": baseline_origins,
+        "complete": confirmed, "coverage": coverage,
+        "missing": len(missing), "refute_pending": result["refute_pending"],
+        "unexplored": result["unexplored"], "automatic_blocking": automatic,
+        "lenses_complete": set(expected_lenses).issubset(set(lens_receipts or []))}
+    return result
 
 
 def canonical_bytes(doc):
@@ -757,6 +1035,8 @@ def build_ledger(root, records, stem):
                 "run_id", "result", "reason", "iterations", "authorization_reason",
                 "confirmed_by", "survived_by_severity", "stopped_at", "residual",
                 "review_assurance", "ts")})
+            if record.get("reason") == "USER_STOPPED" and "cancellation" in record:
+                closes[-1]["cancellation"] = record["cancellation"]
     # 잔여는 각 run 의 마지막 라운드에서만 읽는다. 앞 라운드의 잔여는 다음 라운드가 다시 판정했다.
     for rid in run_ids:
         record = last_round.get(rid)
@@ -778,7 +1058,17 @@ def build_ledger(root, records, stem):
               and item.get("id") not in withdrawn]
     accepted_critical = [item for item in decisions
                          if item.get("kind") == "critical_p2" and item.get("choice") == "accept"]
-    return {"stem": stem, "runs": run_ids, "residual": residual, "refuted": refuted,
+    critical_inventory, critical_confirmation, critical_history = None, None, []
+    for record in records:
+        if record.get("run_id") in members and record.get("event") == "round":
+            receipt = record.get("receipt") or {}
+            if "critical_inventory" in receipt:
+                critical_inventory = receipt["critical_inventory"]
+                critical_confirmation = receipt.get("critical_confirmation")
+                critical_history.extend(critical_inventory.get("terminal", []))
+    return {"critical_inventory": critical_inventory,
+            "critical_confirmation": critical_confirmation, "critical_history": critical_history,
+            "stem": stem, "runs": run_ids, "residual": residual, "refuted": refuted,
             "decisions": decisions, "closes": closes, "manual": manual,
             "accepted_critical": accepted_critical, "preexisting": preexisting,
             "unclosed": unclosed,

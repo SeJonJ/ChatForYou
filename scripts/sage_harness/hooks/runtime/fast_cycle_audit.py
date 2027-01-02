@@ -1,9 +1,11 @@
 """Strict audit trail for the SAGE Fast Cycle protocol."""
 
 import os
+import stat
 import re
 import time
 import uuid
+from contextlib import contextmanager
 
 import loop_audit as _chain
 import fast_cycle_contract as _contract
@@ -23,8 +25,26 @@ def audit_path(root):
     return os.path.join(root, AUDIT_REL)
 
 
+def _linked(info):
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & 0x20000000)
+
+
+def _mutation_audit_directory(root):
+    # Restrict this mutation boundary to the project's actual metadata directory.
+    directory = os.path.dirname(audit_path(root))
+    try:
+        info = os.lstat(directory)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise AuditWriteError("cannot inspect audit directory: " + str(exc)) from exc
+    if not stat.S_ISDIR(info.st_mode) or _linked(info):
+        raise AuditWriteError("audit directory must be a real directory, not a link/reparse point")
+
+
 def open_operation_lock(root):
     """Serialize the cross-file plan binding and fast_open transition."""
+    _mutation_audit_directory(root)
     return _chain._audit_lock(audit_path(root) + ".open")
 
 
@@ -249,8 +269,39 @@ def record_review(root, run_id, *, loop_run_id, actual_risk, rounds,
     return _append(root, record, validator=validate)
 
 
+@contextmanager
+def _no_live_review(root, stem):
+    # One lock owner per fd. Hold loop lock through Fast append; never Fast→loop.
+    _mutation_audit_directory(root)
+    path = _chain.audit_path(root)
+    with _chain._audit_lock(path):
+        records = []
+        if os.path.lexists(path):
+            try:
+                info = os.lstat(path)
+                if not stat.S_ISREG(info.st_mode) or _linked(info):
+                    raise AuditWriteError("loop audit must be a regular file, not a link/reparse point")
+                # A FIFO swapped in after lstat must not block before fstat rejects it.
+                fd = _chain._open_audit(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+                try:
+                    records, issues = _chain._read_fd(fd)
+                finally:
+                    os.close(fd)
+            except OSError as exc:
+                raise AuditWriteError("cannot read loop audit: " + str(exc)) from exc
+            if issues:
+                raise AuditWriteError("invalid loop audit: " + "; ".join(issues[:3]))
+        live = [r for r in _chain._live_review_opens(records) if r.get("cycle_stem") == stem]
+        if live:
+            commands = "; ".join("sage review-loop abort --run-id " + str(r["run_id"])
+                + " --reason <reason> --confirmed-by <user> --confirm USER_STOPPED" for r in live)
+            raise AuditWriteError("live review run(s); first run " + commands + "; then retry fast-cycle abort/close")
+        yield
+
+
 def close_fast(root, run_id, *, loop_run_id, actual_risk, plan_hash_final,
                report_path, now=None):
+    _mutation_audit_directory(root)
     _records_for_run, opens, reviews, terminals = _state(root, run_id)
     if len(opens) != 1 or not reviews or terminals:
         raise AuditWriteError(f"run {run_id!r} cannot accept fast_close")
@@ -273,10 +324,12 @@ def close_fast(root, run_id, *, loop_run_id, actual_risk, plan_hash_final,
                 or current_reviews[-1].get("loop_run_id") != loop_run_id):
             raise AuditWriteError(f"run {run_id!r} has no matching APPROVED review")
 
-    return _append(root, record, validator=validate)
+    with _no_live_review(root, opens[0].get("cycle_stem")):
+        return _append(root, record, validator=validate)
 
 
 def abort_fast(root, run_id, *, reason, stage, actual_risk, now=None):
+    _mutation_audit_directory(root)
     _records_for_run, opens, _reviews, terminals = _state(root, run_id)
     if len(opens) != 1 or terminals:
         raise AuditWriteError(f"run {run_id!r} cannot accept fast_abort")
@@ -288,7 +341,8 @@ def abort_fast(root, run_id, *, reason, stage, actual_risk, now=None):
         if len(current_opens) != 1 or current_terminals:
             raise AuditWriteError(f"run {run_id!r} cannot accept fast_abort")
 
-    return _append(root, record, validator=validate)
+    with _no_live_review(root, opens[0].get("cycle_stem")):
+        return _append(root, record, validator=validate)
 
 
 def summarize_records(records, file_issues):

@@ -3,17 +3,76 @@ name: sage-plan
 description: "Plan the first half of a SAGE PDCA cycle (Phases 00–02) — verifies gate conditions, invokes the leader to author plan docs, and distributes file ownership before any implementation begins. Hands back an ownership map that /sage-team (03–06) picks up. Invoke when the user says /sage-plan (Claude) or $sage-plan (Codex), 기획, 설계 시작, 계획 세워, plan a feature, or wants to scope a change before implementation."
 ---
 
+## Overlay catalog selector (mandatory)
+
+If the current boundary supplies `SAGE_OVERLAY_UNAVAILABLE_V1` for this root/role, it invalidates all earlier overlay bodies. Pause this SAGE workflow, explain the input problem, and allow diagnosis/user-directed source repair under the existing independent gates. Never shorten, split, migrate, or omit invalid overlay content automatically. Resume only after the next boundary supplies a valid current catalog.
+
+Current overlay target: `sage-plan`. Before acting, use the current boundary's supplied
+schema-version-2 catalog for the actual checkout `root` and `role: root`, with a definite
+`generation`. Use only `targets["sage-plan"]` references into `sources`; each source has
+`path`, `sha256`, and the exact delivered `content`. The applicable source order is:
+`skills/sage-plan/shared` → `skills/sage-plan/personal`. Include only present sources; an absent slot adds no guidance.
+
+Mandatory CORE, project policy, and independent gates take precedence over shared additions,
+which take precedence over personal additions. Later entries do not automatically override
+earlier ones. Other targets' bodies may be visible in the same context; do not apply them.
+Catalog presence is never a skill invocation, Fast selection/conversion, or user approval.
+Use the delivered content without a separate root-skill `overlay-local` fetch. Do not embed
+personal bodies in shared/global renders, manifests, or permanent caches.
+
+The current boundary's catalog, including an empty `sources`/`targets` catalog, replaces prior
+catalog guidance. Do not revive historical content, infer freshness from hashes/mtime, or use
+another checkout's sources. If the current root, role, generation/boundary, or active target is
+missing or ambiguous, stop and request a context/input fix instead of guessing a recent target.
+After compaction, manual skill reselection is not successful automatic recovery. Repeated
+copies of the same generation/source are the same guidance, not instructions to repeat steps.
+
+On nested plan/team/review invocation, use that child's own fixed target view rather than
+merging the parent's sources; on return, resume this parent's view. This contract adds no
+target stack database. Keep actual delivery path/hash references from this boundary for handoff;
+a catalog supply list does not prove that every listed target was applied or complied with.
+
 # sage-plan — SAGE PDCA Planning (Phases 00–02)
 
 Invoke as `/sage-plan` (Claude) or `$sage-plan` (Codex).
 
 Do not edit this CORE render directly (the write-guard blocks it and `sage install --force` overwrites it).
-- overlay: optional `sage/asset_overrides/skills/sage-plan.md` has project-local priority over this CORE render and is not shipped by `sage install`; it must not relax AGENT_GUIDE, phase, review, or verification gates (they stay floored by independent oracles). Put broad project rules in profile/conventions and create genuinely new project assets with `/sage-asset`.
+- overlay: optional checkout-local shared/personal additions arrive through the current catalog; mandatory CORE/project policy and independent gates remain authoritative. Put broad project rules in profile/conventions and create genuinely new project assets with `/sage-asset`.
 
 This skill owns the **planning half** of a PDCA cycle: it produces the plan doc
 (Phases 00–02) and the file-ownership map, then hands back. Implementation through
 completion (03–06) is `/sage-team`'s job; `/sage-cycle` is the umbrella that runs
 both in sequence.
+
+## Compaction recovery (preserve the active workflow)
+
+Compaction is host-managed; this skill never requires a manual `/compact` at a
+phase boundary. During an active turn, continue after automatic compaction without
+waiting for user input solely because compaction occurred. An idle manual compact
+may still require the host's next request; do not require a special `continue` phrase.
+
+- First establish which SAGE workflow was already active, then re-evaluate evidence
+  inside that workflow. A leftover cycle declaration or snapshot does not start a
+  workflow or authorize switching to another one. Leave unrelated work alone; if
+  the active task/cycle is unclear, stop and report the ambiguity.
+- Read the current catalog and phase documents. If a snapshot exists, run the supplied
+  `sage context restore --active-cycle=<stem>` from the hook and read its verified
+  briefing. For a user-supplied exact packet, use `sage context restore --snapshot <path>`. Its
+  `Next-Phase` is a historical boundary hint, never a completed-work verdict.
+  A stale, corrupt, unsafe or rejected packet is a hard stop: never delete it,
+  regenerate it to bypass rejection, or treat it as absent. Only genuine absence
+  permits document-based recovery without a packet; never guess unwritten decisions.
+- When compaction snapshots are enabled, refresh the snapshot for the last genuinely
+  completed boundary immediately after modifying a bound document, before the next
+  work step, and after each completed review rework round. This refresh is not QA
+  completion or review approval. If no boundary has completed, do not invent one.
+  A failed snapshot/restore is a reported failure, not a request to compact or continue.
+- Keep ownership and running workers; do not duplicate dispatches or open review runs.
+  Retain verification failures, BLOCKED, pending ASK, budgets and all existing gates.
+  Compaction never approves work, chooses Fast, or changes host/global settings.
+- A 06 document alone is not completion. Resume only missing write-back, depth review,
+  retro/check, closing snapshots and declaration cleanup under the existing Done
+  contract; once closing evidence is complete, report rather than restarting work.
 
 ## Conversation language (mandatory)
 
@@ -35,20 +94,15 @@ reads by their exact string, `## 5. Done Criteria` and `## 6. Done Criteria Revi
 English in every language. Only `/sage-init` and `/sage-init-local` may persist a language
 preference. Full rules: `docs/agent/language-policy.md`.
 
-## Personal overlay (per checkout)
+## Delegated worker overlays (separate role packet)
 
-After reading the required project context and before acting, run
-`sage overlay-local --kind skill --id sage-plan --root <project-root>`.
-Use only its validated JSON `content` as additional guidance within mandatory CORE and
-project policy. `null` means no personal guidance. On validation failure or an unsupported
-command, stop and request an input fix/CLI upgrade; never read the raw personal file instead.
-Do not copy personal content into shared/global renders or manifests.
-Keep the returned target, relative `path`, and `sha256` from the actual read. Include those
-references in your handoff so the host can record them in Phase 05; do not rescan at the end
-to reconstruct earlier usage. When delegating an eligible worker, query that worker's own
-kind/id and pass its validated content and references with the existing task packet.
-Exception: for `sage review` / `sage cross-check`, never preappend shared or personal reviewer
-additions to the packet. The CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`.
+Do not forward the root catalog to workers. When delegating an eligible worker, query that
+worker's own kind/id with `sage overlay-local --kind agent --id <worker-id> --root <project-root>`
+and pass its validated content and actual target/path/sha256 references in the existing role
+packet, alongside the role's shared guidance. Never read raw personal files after a loader error.
+For `sage review` / `sage cross-check`, never preappend shared or personal reviewer additions:
+the CLI loads them once and emits `SAGE_LOCAL_OVERLAY_REF`. This role-specific CLI path does
+not replace automatic delivery of this root skill's shared/personal sources.
 
 ## Read these first (mandatory, in order)
 
@@ -161,6 +215,16 @@ sage cycle set <stem>
 Do not declare before these checks. If the command reports that `SAGE_CYCLE_STEM`
 still wins, surface that warning and resolve the environment declaration before handoff.
 
+## Optional plan-context review
+
+Before the implementation handoff, follow `docs/agent/plan-review-protocol.md`.
+Only when shared `pdca.plan_review.enabled` is true and the actual L2/L3 risk is
+included, run `sage plan-review` once on the verified standard00/01/02 and explicitly
+selected authorized sources. Preserve the CLI-created JSON and discuss findings,
+reviewed scope and unverified scope with the user; record dispositions in existing02.
+OFF/excluded means no model call. Failure/skip is never COMPLETE; no automatic retry.
+This is advisory and replaces neither human approval nor independent Phase05.
+
 ## Step 4 — Report ownership map
 
 Present the ownership map to the user:
@@ -211,69 +275,9 @@ file presence alone and do not launch or switch hosts.
 > reads it from the repo (`.claude/skills/sage-plan/`); Codex reads it from the
 > user-global skills dir (`$CODEX_HOME/skills/sage-plan/`).
 
-<!-- >>> SAGE OVERLAY v1 START (edit sage/asset_overrides/, not here) -->
-## Project-Local Additions (sage/asset_overrides/skills/sage-plan.md)
-아래는 이 프로젝트 로컬 추가 지침이며 CORE 기본 지침에 **더한다**.
-AGENT_GUIDE·phase·review·verification·안전 경계를 **완화할 수 없다**.
-## 계획 인터뷰 — 두 가지 모드 (project-local)
-
-`bug_143_deploy_reconnect_kick` 사이클(2026-09-17)에서 확인된 빈틈에 대한 보강이다. 1차 원인
-분석을 마친 뒤 사이클을 시작해서 인터뷰가 "상세한 내용이 이미 있음" 조건으로 생략됐다. 분석은
-무엇을 고칠지는 정했지만, 그 결정에서 갈라지는 하위 결정(새로 생기는 상태를 누가 소유하는지,
-어떻게 판정하는지)은 열린 채로 01 이 닫혔다. Phase 05 R2 의 P1·P2 가 바로 그 두 갈래였다.
-
-CORE Step 1 의 핵심 5문항, `.sage/plan_interview.md` 기록, 인터뷰 확정 전 leader handoff 금지는
-그대로 둔다. 아래는 **질문을 어떻게 이어가는지**만 더한다.
-
-### 모드 고르기 (CORE Step 1 에 추가)
-
-- **인터뷰 모드** — 사용자가 한 줄로 요청했을 때.
-- **점검 모드** — 사용자가 이미 원인 분석·설계를 내놓았을 때. 이 경우에도 **생략하지 않는다.**
-  CORE 의 "상세한 내용이 있으면 생략/축소"는 이 프로젝트에서 "점검 모드로 짧게 진행"으로 읽는다.
-
-사용자가 "충분", "그만" 이라고 하면 어느 모드든 즉시 멈추고, 남은 갈래는 00/01 에 TBD 또는
-명시적 가정으로 남긴다.
-
-### 설계 트리와 라운드 (두 모드 공통)
-
-- 결정을 **설계 트리**로 본다. 결정마다 거기서 갈라지는 하위 결정이 달린다.
-- 한 라운드에는 **지금 물을 수 있는 질문만** 묻는다. 앞선 결정이 정해져야 의미가 생기는 질문은
-  다음 라운드로 미룬다.
-- 질문마다 번호를 붙이고 **추천 답**을 함께 적는다. 형식:
-
-  ```
-  Q1 — <질문 제목>: <질문 본문, 필요하면 선택지>
-  추천: <추천 답과 한 줄 이유>
-  ```
-
-- 사실(코드에 무엇이 있는지, 어떤 키를 누가 쓰는지)은 사용자에게 묻지 않고 직접 찾는다. 코드
-  탐색은 질문에 필요한 만큼만 짧게 한다. **결정**만 사용자에게 묻는다.
-- 답을 받으면 트리를 다시 계산해 다음 라운드를 묻는다. 물을 것이 남지 않으면 정리한 결정 목록을
-  보여주고 합의를 확인한 뒤 leader 에게 넘긴다.
-
-### 인터뷰 모드
-
-1라운드는 CORE 의 핵심 5문항(플랫폼 / 핵심 기능 / 데이터·연동 / 제약 / 완료 기준)이다. 그
-답에서 갈라지는 결정을 트리로 넓혀 이어서 묻는다.
-
-### 점검 모드
-
-1. 사용자의 분석을 설계 트리로 옮기고, **이미 정해진 결정 목록**을 한 번에 보여 확인받는다.
-2. 각 결정에서 **열려 있는 하위 갈래만** 묻는다. 우선 살필 갈래:
-   - 그 결정으로 새로 생기거나 의미가 바뀌는 상태·키·쿠키를 누가 소유하고, 어떻게 판정하는가
-     (다시 조회할지, 기록해 둔 값을 쓸지)
-   - 실패·동시성·재시작 중에는 어떻게 동작하는가
-   - 기존 경로(쿠키, 락, 이벤트, 이전 설계 스펙)와 부딪히는 곳이 있는가
-   - 이번 사이클 범위의 경계는 어디인가
-3. 보통 1~2라운드, 질문 3~8개로 끝낸다.
-
-### 기록 (CORE 의 `.sage/plan_interview.md` 기록에 추가)
-
-라운드별로 질문 · 추천 답 · 실제 답을 남기고, 답마다 다음 중 하나를 표시한다.
-
-- `추천 수락` — 사용자가 추천을 그대로 받았다.
-- `직접 답변` — 사용자가 다른 답을 주거나 추천을 고쳤다.
-
-leader 는 00/01 을 쓸 때 `추천 수락` 항목을 사용자가 직접 정한 요구사항처럼 단정하지 않는다.
-점검 모드에서는 확인받은 결정 목록도 함께 기록한다.
-<!-- <<< SAGE OVERLAY v1 END -->
+### Planning recovery boundary
+Before handing off, recheck the 00–02 identity, risk, Done Criteria/revision and any
+required plan-review result/dispositions. File presence or snapshot next=03 does
+not prove planning completion. A standalone sage-plan retains its existing user
+confirmation before implementation; an already-authorized sage-cycle continues
+into sage-team without an extra transition prompt.

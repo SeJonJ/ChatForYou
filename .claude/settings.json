@@ -15,16 +15,21 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'if [ -n \"${SAGE_HOOK_BIN:-}\" ] && [ \"${SAGE_HOOK_BIN#/}\" != \"$SAGE_HOOK_BIN\" ] && [ -f \"$SAGE_HOOK_BIN\" ] && [ -x \"$SAGE_HOOK_BIN\" ]; then exec \"$SAGE_HOOK_BIN\" --runtime claude --hook generated-artifact-write-guard; elif command -v sage-hook >/dev/null 2>&1; then exec sage-hook --runtime claude --hook generated-artifact-write-guard; elif [ -x \"$HOME/.local/bin/sage-hook\" ]; then exec \"$HOME/.local/bin/sage-hook\" --runtime claude --hook generated-artifact-write-guard; else printf \"%s\\n\" \"sage-hook not found: install SAGE or set absolute SAGE_HOOK_BIN\" >&2; exit 127; fi'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
             "command": "/bin/sh -c 'if [ -n \"${SAGE_HOOK_BIN:-}\" ] && [ \"${SAGE_HOOK_BIN#/}\" != \"$SAGE_HOOK_BIN\" ] && [ -f \"$SAGE_HOOK_BIN\" ] && [ -x \"$SAGE_HOOK_BIN\" ]; then exec \"$SAGE_HOOK_BIN\" --runtime claude --hook chatforyou-dual-implementation-doc-gate; elif command -v sage-hook >/dev/null 2>&1; then exec sage-hook --runtime claude --hook chatforyou-dual-implementation-doc-gate; elif [ -x \"$HOME/.local/bin/sage-hook\" ]; then exec \"$HOME/.local/bin/sage-hook\" --runtime claude --hook chatforyou-dual-implementation-doc-gate; else printf \"%s\\n\" \"sage-hook not found: install SAGE or set absolute SAGE_HOOK_BIN\" >&2; exit 127; fi'",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "/bin/sh -c 'if [ -n \"${SAGE_HOOK_BIN:-}\" ] && [ \"${SAGE_HOOK_BIN#/}\" != \"$SAGE_HOOK_BIN\" ] && [ -f \"$SAGE_HOOK_BIN\" ] && [ -x \"$SAGE_HOOK_BIN\" ]; then exec \"$SAGE_HOOK_BIN\" --runtime claude --hook generated-artifact-write-guard; elif command -v sage-hook >/dev/null 2>&1; then exec sage-hook --runtime claude --hook generated-artifact-write-guard; elif [ -x \"$HOME/.local/bin/sage-hook\" ]; then exec \"$HOME/.local/bin/sage-hook\" --runtime claude --hook generated-artifact-write-guard; else printf \"%s\\n\" \"sage-hook not found: install SAGE or set absolute SAGE_HOOK_BIN\" >&2; exit 127; fi'",
             "timeout": 10
           },
           {

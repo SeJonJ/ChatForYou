@@ -29,6 +29,18 @@ Cycle-Stem phase documents by SHA-256. It contains paths and hashes, not documen
 The digest detects accidental packet corruption; it is not a remote identity signature or
 server-side attestation, and it does not checkpoint every application source file.
 
+## Resume after compaction
+
+SessionStart supplies `sage context restore --active-cycle=<stem>` when snapshots
+exist. The CLI rechecks the active cycle and review audit. It selects from the
+verified packet metadata and permits a return from a historical higher phase only
+with evidence of rework or a subsequent review. It reads one selected briefing.
+Uncertain or invalid recovery requires diagnosis. Re-establish current phase evidence
+before saving a new checkpoint through the normal workflow. An older engine that lacks
+the option needs an upgrade alongside the installed project assets. Automatic
+rework from a historical 05 or 06 requires review audit evidence. With missing
+history, confirm the current boundary and restore an exact packet explicitly.
+
 ## Resume
 
 After opening another session or manually switching to another installed host:
