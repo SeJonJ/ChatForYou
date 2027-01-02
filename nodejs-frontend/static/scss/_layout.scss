@@ -128,9 +128,15 @@
 
 	.icon_wrap {
 		img {
+			// 패딩이 폭에 포함된다. .row 자식의 기본 좌우 패딩(12px씩)에서 24px 폭만 주면 그림 폭이 0이 된다.
+			flex: 0 0 48px;
 			width: 24px;
 			height: 24px;
 			filter: brightness(1.2); // 다크모드에서 아이콘 밝기 증가
+
+			@media (min-width: 768px) {
+				flex-basis: 8.333333%;
+			}
 		}
 	}
 }
