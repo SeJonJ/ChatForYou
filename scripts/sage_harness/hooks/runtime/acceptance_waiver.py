@@ -23,8 +23,7 @@ MAX_AUDIT_BYTES = 1024 * 1024
 MAX_RECORDS = 10000
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-_GRANT_TEXT_FIELDS = ("cycle_stem", "acceptance_id", "reason", "scope",
-                      "remaining_evidence", "confirmed_by")
+_GRANT_TEXT_FIELDS = ("reason", "scope", "remaining_evidence", "confirmed_by")
 
 
 def audit_path(root):
@@ -51,6 +50,26 @@ def _exact_id(value, field):
     if not raw or not _ID_RE.fullmatch(raw):
         raise ValueError(f"{field} must be one exact ID using letters, digits, '.', '_' or '-'")
     return raw
+
+
+def normalize_cycle_stem(value):
+    """Return the same exact Cycle-Stem for document lookup, grants, and use records."""
+    from cycle_binding import normalize_stem
+
+    stem = normalize_stem(value)
+    if (stem is None or normalize_stem(stem) != stem
+            or any(char in value for char in "*?[\r\n\u0085\u2028\u2029")):
+        raise ValueError("cycle_stem must be one exact Cycle-Stem without wildcards or line breaks")
+    try:
+        stem.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("cycle_stem must be valid UTF-8 text") from exc
+    return stem
+
+
+def legacy_reader_accepts_stem(stem):
+    """Whether this canonical stem fits the existing ASCII audit contract."""
+    return _ID_RE.fullmatch(stem) is not None
 
 
 def _required_text(value, field):
@@ -334,8 +353,11 @@ def _validate_grant(record):
     waiver_id = _exact_id(record.get("waiver_id"), "waiver_id")
     if not waiver_id.startswith("aw-"):
         raise ValueError("waiver_id must start with aw-")
-    values = {field: (_exact_id(record.get(field), field) if field in ("cycle_stem", "acceptance_id")
-                      else _required_text(record.get(field), field)) for field in _GRANT_TEXT_FIELDS}
+    values = {
+        "cycle_stem": normalize_cycle_stem(record.get("cycle_stem")),
+        "acceptance_id": _exact_id(record.get("acceptance_id"), "acceptance_id"),
+    }
+    values.update({field: _required_text(record.get(field), field) for field in _GRANT_TEXT_FIELDS})
     epoch = record.get("epoch")
     expires = record.get("expires_epoch")
     if not isinstance(epoch, int) or isinstance(epoch, bool):
@@ -394,7 +416,7 @@ def summarize_records(parsed, file_issues, now=None):
                 revoked_once.add(waiver_id)
             elif event == "use":
                 waiver_id = _exact_id(record.get("waiver_id"), "waiver_id")
-                cycle = _exact_id(record.get("cycle_stem"), "cycle_stem")
+                cycle = normalize_cycle_stem(record.get("cycle_stem"))
                 acceptance_id = _exact_id(record.get("acceptance_id"), "acceptance_id")
                 _required_text(record.get("report_path"), "report_path")
                 use_epoch = record.get("epoch")
@@ -432,7 +454,7 @@ def grant(root, cycle_stem, acceptance_id, reason, scope, remaining_evidence,
           confirmed_by, ttl_seconds=MAX_TTL_SECONDS, now=None):
     current = time.time() if now is None else now
     values = {
-        "cycle_stem": _exact_id(cycle_stem, "cycle_stem"),
+        "cycle_stem": normalize_cycle_stem(cycle_stem),
         "acceptance_id": _exact_id(acceptance_id, "acceptance_id"),
         "reason": _required_text(reason, "reason"),
         "scope": _required_text(scope, "scope"),

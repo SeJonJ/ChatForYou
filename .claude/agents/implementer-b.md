@@ -73,4 +73,8 @@ AGENT_GUIDE·phase·review·verification·안전 경계를 **완화할 수 없�
   Ctrl-C·kill 시 잔여물이 남는다).
 
 self-test에는 위 세 조건의 회귀 케이스(플랫폼 종료코드, 공백 경로, 중단 시 복원)를 포함한다.
+
+## 검증 출력과 공유 빌드 산출물
+
+로컬 인증 검증과 프런트·데스크톱 산출물을 다룰 때는 `docs/chatforyou-agent/verification.md`의 **검증 출력과 공유 빌드 산출물** 절을 따른다. 테스트 인계에는 정리한 결과와 증거 경로, 산출물 생성·검증의 실행 순서를 기록한다.
 <!-- <<< SAGE OVERLAY v1 END -->

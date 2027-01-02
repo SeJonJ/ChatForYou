@@ -134,7 +134,7 @@
         "codex": "sha256:dfd1c978994ea5bd6da91b39ae7940d8daebb69b81123ebf19d153f668249687"
       },
       "risk": [],
-      "spec_hash": "sha256:28f44972beeab7671cfab45a4fe0027ed78e66256b91797998f8db51672ac82d",
+      "spec_hash": "sha256:2e9ea8f3bfe35920198f1069d151f09a94d8a8bd471c15bb2e1bf6980505b6ed",
       "unresolved": []
     },
     "hooks/chatforyou-dual-implementation-doc-gate": {
@@ -159,7 +159,7 @@
         "claude": "sha256:ec506d9e4e881f66ca7f8a8a4081b517c0b86d2cdafdf9e9f7f6a869e5facf93",
         "codex": "sha256:eef506545ad80aa90064de2471fce4350ce5454730d2473d988a6d1593b995de"
       },
-      "canonical_hash": "sha256:43ac9e42d1b2623bd6f771bea60db4ffda56f40d2a0b71c6188aa47eb2220d59",
+      "canonical_hash": "sha256:a4268b26095fa69b01b4c3d34b0c084f943f4e11523a351d792fccfb3f41f9c3",
       "conformance": "UNKNOWN",
       "form": "core_adapter",
       "render_hash": {
@@ -167,7 +167,7 @@
         "codex": "sha256:eef506545ad80aa90064de2471fce4350ce5454730d2473d988a6d1593b995de"
       },
       "risk": [],
-      "spec_hash": "sha256:a68537dd2d17f24ee81e09d4c6ec7ca6b728c4e3fa4a971dc4d94b77854d0a3b",
+      "spec_hash": "sha256:e66f0730ab0152bf10ddff35f636c2767c3c320210509f5a30d01977d207c17c",
       "unresolved": []
     },
     "hooks/post-tool-logger": {
@@ -201,7 +201,7 @@
         "codex": "sha256:c0fd9948b1af347c797bcd460671c7a33b8a98d7cc6d8b3464773a4acf031ded"
       },
       "risk": [],
-      "spec_hash": "sha256:221555afa234c47691daba0af2229627acb46786b0548393e353794030b088be",
+      "spec_hash": "sha256:4659bc0d34104b106853b74c7445d820cf62120d0f2e2d61169a44fe06ec0664",
       "unresolved": []
     },
     "hooks/pre-phase4-checklist-gate": {
@@ -235,7 +235,7 @@
         "codex": "sha256:080cb526553aa3ee9e6383e0664e5f2a35cdffdde426b7b6f0aa9936c4615527"
       },
       "risk": [],
-      "spec_hash": "sha256:95000f726046acd40c2dcdbb5382ae14e91d4269d73aff5cff81da0c0216322d",
+      "spec_hash": "sha256:4a2c85597fce568ba2ef657808ed215b515fd059b02263c188a0a5d4fa3d0397",
       "unresolved": []
     },
     "hooks/stop-compliance-report": {
@@ -352,212 +352,212 @@
   "core_renders": {
     "shared/framework-doc/docs/agent/language-policy": {
       "base_sha256": "695373d0a620e7b0a80ea9fb3ab33784622b02e89d9373b2548546e97d24ad1f",
-      "sage_version": "1.3.6",
+      "sage_version": "1.3.14",
       "semantic_source": "core/framework/docs/agent/language-policy.md",
       "semantic_source_sha256": "695373d0a620e7b0a80ea9fb3ab33784622b02e89d9373b2548546e97d24ad1f"
     },
     "codex/agents/convention-checker": {
       "base_sha256": "84156230368c6491e8f3acf702b2a6efe6e794cf2131784d41019b7feae2d4a9",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/agents/implementer-a": {
       "base_sha256": "7f2e453153faf274f2cce94bbe554749e07e91fe7769a87914b48b9e361de321",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/agents/implementer-b": {
       "base_sha256": "87f1b65526689ef378f26417e1b312bc7b6431f57a264ad3c8bb93f97aeae055",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/agents/leader": {
       "base_sha256": "5872a6e8c9d4c9f8391ec319abdd4d0f01e5c05b796dda56882aa62ce9c551c0",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/agents/qa": {
-      "base_sha256": "f8bd65e245eab1090ad702e22c5d81d81c1a214aed5a592e41bdd6a79cad8daa",
-      "sage_version": "1.3.6"
+      "base_sha256": "603c8b4cbce0ed4cd410875b613811b266bd714e09bb77b5878751868d9705b0",
+      "sage_version": "1.3.14"
     },
     "codex/agents/reviewer": {
       "base_sha256": "a019a0abeeeb73eda4636b3144bfe3fe325e8ddf75e434b88eb2ddd4ec6e36fc",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-asset": {
       "base_sha256": "d869e18b49905665e44b1e18961b3ae32a5dbeb96262399dfa0e2b5cf9951125",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-asset-override": {
-      "base_sha256": "eb2011b4b8cb4e0ebd19d791325da265c7ce298580451e6faa04f56f654348fd",
-      "sage_version": "1.3.6"
+      "base_sha256": "85edc1cb15696fa31883b3018ec8461297ad1da04a50d302defe249e26397a35",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-cycle": {
-      "base_sha256": "9bb110484a28356184346daa693f6c7ff41f397574f430ef824249871ba3dd36",
-      "sage_version": "1.3.6"
+      "base_sha256": "51b2ec18f3d2a0b69829484d33f344d006e8d1b12fd6c523e451ed0add4e71ee",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-cycle-fast": {
-      "base_sha256": "3bb6f52109596a5f1d156f60dec47483935bbad98563f2eab917304f015b526c",
-      "sage_version": "1.3.6"
+      "base_sha256": "12be6d8f69fbdba784d9f2434352958433228f63f4f7b390b7dd79650350044c",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-feedback": {
       "base_sha256": "9439f81382ff5364d1a7165d1b34ebf28c7b0d2ed7c8b98b02221d6754bfab45",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-init": {
-      "base_sha256": "36a5fc1c6346c60fa8c644e0b5a5fbe9c9d5627262579d28356021fbf58a905c",
-      "sage_version": "1.3.6"
+      "base_sha256": "b65e30ac458f6fa539ea0a35b0e5f5781d085b0a45bb02e09ccb2272869e0566",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-init-local": {
       "base_sha256": "ad47bffe720a7b5f17526948d8c10093d36390e2431cc74fc8b5b3f56cf15600",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-plan": {
-      "base_sha256": "22a46f5cd6a788d409e39fc64d289e56992c363326d5e63193579a6e51f42721",
-      "sage_version": "1.3.6"
+      "base_sha256": "71961fdb52cf5fe9fefd7c2effa1f341abc6007ea4895cfa4edc5e6788c08826",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-plan-fast": {
-      "base_sha256": "4a8904c717a991983b18decc3d14ef9d22efdd3a4468812717757685821f10c9",
-      "sage_version": "1.3.6"
+      "base_sha256": "642606e7081aae5e31ef1fd825ed9e2af147d6e55202cbb88140153943141698",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-profile-modify": {
-      "base_sha256": "74aa1e272480966a89c3f6ba143f487c81000991cdbbe19d8557e4262a3c7351",
-      "sage_version": "1.3.6"
+      "base_sha256": "08b3e1bc5c8a0b2b5d560f6467cadefa26d07b49bf38bb8d9a93be464f30ff37",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-review": {
-      "base_sha256": "ddc2c5754a03a65702c616aab986de86b1c0d1278122451f8a06b2350a7ec0ca",
-      "sage_version": "1.3.6"
+      "base_sha256": "0e536874a31e721a8f69c5dff6b1d6cad17f137d64203aceadf8d34609d5464e",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-team": {
-      "base_sha256": "cbd4c1cfb4dc016fc6cbf8c0907a497bd8181586f6bf989c8a3921ddd201fac3",
-      "sage_version": "1.3.6"
+      "base_sha256": "20f8a060c48d2a2da5b626b666ee8c3195d5ac8205cd25d413862f95434fd5db",
+      "sage_version": "1.3.14"
     },
     "codex/skills/sage-team-fast": {
-      "base_sha256": "1200726d27ee63fd14d20c52277114ccd74c2e3b36433404e25f9840bb8aae2f",
-      "sage_version": "1.3.6"
+      "base_sha256": "9779481e87266c985b8a5d70c1a007c71b148c17e9a8ca516301452e2261578d",
+      "sage_version": "1.3.14"
     },
     "codex/framework/AGENT_GUIDE": {
-      "base_sha256": "0145dbfa6f8fbb430c3ff9381315e90f17eece7ceaa9595f82582d37091a1893",
-      "sage_version": "1.3.6"
+      "base_sha256": "3fc68341fb0db07058e218a8ce95449eb742ef508326549ffb6973b4371aed0e",
+      "sage_version": "1.3.14"
     },
     "codex/framework/CODEX": {
       "base_sha256": "716cefc65ec3caa0eb23504ae942f3eb5e1f76e5ad76a92e7a713e7987ce1d5d",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "codex/framework/AGENTS": {
       "base_sha256": "4882e9a3f74eba56fbd1539923f8a78f9bed61c7d28c2e48462f2f18f5cb9b96",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/agents/convention-checker": {
       "base_sha256": "3925aabf6aa28abf6cc66757c64aef8c482d82226b569103f155455118a9ab50",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/agents/implementer-a": {
       "base_sha256": "4d9023674c94c39bbcd305cfeb84fd7fdd777c07073d026859a871dd5305c207",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/agents/implementer-b": {
       "base_sha256": "a9708462eaaefc0fa6574a69107c6de8fbfe881f1dfdbc3df227aae69860dc55",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/agents/leader": {
       "base_sha256": "a606e29d56cad35ebc4c84a2c1cd64333fdc8e043d3a838d98e341d0706dbc42",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/agents/qa": {
-      "base_sha256": "5446067cf0829c1a5c967470b7153dab591f92493f052b70db122533d489d3ed",
-      "sage_version": "1.3.6"
+      "base_sha256": "1d499caf5f8a3f88026868fd1e8d8983d40860608712a7cde4860d5ad26633fb",
+      "sage_version": "1.3.14"
     },
     "claude/agents/reviewer": {
       "base_sha256": "88d0cf4a30cc26daae062b69557e9cca664b365d8a1f7da248ecb0c388d996f9",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-asset": {
       "base_sha256": "d869e18b49905665e44b1e18961b3ae32a5dbeb96262399dfa0e2b5cf9951125",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-asset-override": {
-      "base_sha256": "eb2011b4b8cb4e0ebd19d791325da265c7ce298580451e6faa04f56f654348fd",
-      "sage_version": "1.3.6"
+      "base_sha256": "85edc1cb15696fa31883b3018ec8461297ad1da04a50d302defe249e26397a35",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-cycle": {
-      "base_sha256": "9bb110484a28356184346daa693f6c7ff41f397574f430ef824249871ba3dd36",
-      "sage_version": "1.3.6"
+      "base_sha256": "51b2ec18f3d2a0b69829484d33f344d006e8d1b12fd6c523e451ed0add4e71ee",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-cycle-fast": {
-      "base_sha256": "3bb6f52109596a5f1d156f60dec47483935bbad98563f2eab917304f015b526c",
-      "sage_version": "1.3.6"
+      "base_sha256": "12be6d8f69fbdba784d9f2434352958433228f63f4f7b390b7dd79650350044c",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-feedback": {
       "base_sha256": "9439f81382ff5364d1a7165d1b34ebf28c7b0d2ed7c8b98b02221d6754bfab45",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-init": {
-      "base_sha256": "36a5fc1c6346c60fa8c644e0b5a5fbe9c9d5627262579d28356021fbf58a905c",
-      "sage_version": "1.3.6"
+      "base_sha256": "b65e30ac458f6fa539ea0a35b0e5f5781d085b0a45bb02e09ccb2272869e0566",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-init-local": {
       "base_sha256": "ad47bffe720a7b5f17526948d8c10093d36390e2431cc74fc8b5b3f56cf15600",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-plan": {
-      "base_sha256": "22a46f5cd6a788d409e39fc64d289e56992c363326d5e63193579a6e51f42721",
-      "sage_version": "1.3.6"
+      "base_sha256": "71961fdb52cf5fe9fefd7c2effa1f341abc6007ea4895cfa4edc5e6788c08826",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-plan-fast": {
-      "base_sha256": "4a8904c717a991983b18decc3d14ef9d22efdd3a4468812717757685821f10c9",
-      "sage_version": "1.3.6"
+      "base_sha256": "642606e7081aae5e31ef1fd825ed9e2af147d6e55202cbb88140153943141698",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-profile-modify": {
-      "base_sha256": "74aa1e272480966a89c3f6ba143f487c81000991cdbbe19d8557e4262a3c7351",
-      "sage_version": "1.3.6"
+      "base_sha256": "08b3e1bc5c8a0b2b5d560f6467cadefa26d07b49bf38bb8d9a93be464f30ff37",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-review": {
-      "base_sha256": "ddc2c5754a03a65702c616aab986de86b1c0d1278122451f8a06b2350a7ec0ca",
-      "sage_version": "1.3.6"
+      "base_sha256": "0e536874a31e721a8f69c5dff6b1d6cad17f137d64203aceadf8d34609d5464e",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-team": {
-      "base_sha256": "cbd4c1cfb4dc016fc6cbf8c0907a497bd8181586f6bf989c8a3921ddd201fac3",
-      "sage_version": "1.3.6"
+      "base_sha256": "20f8a060c48d2a2da5b626b666ee8c3195d5ac8205cd25d413862f95434fd5db",
+      "sage_version": "1.3.14"
     },
     "claude/skills/sage-team-fast": {
-      "base_sha256": "1200726d27ee63fd14d20c52277114ccd74c2e3b36433404e25f9840bb8aae2f",
-      "sage_version": "1.3.6"
+      "base_sha256": "9779481e87266c985b8a5d70c1a007c71b148c17e9a8ca516301452e2261578d",
+      "sage_version": "1.3.14"
     },
     "claude/framework/AGENT_GUIDE": {
-      "base_sha256": "0145dbfa6f8fbb430c3ff9381315e90f17eece7ceaa9595f82582d37091a1893",
-      "sage_version": "1.3.6"
+      "base_sha256": "3fc68341fb0db07058e218a8ce95449eb742ef508326549ffb6973b4371aed0e",
+      "sage_version": "1.3.14"
     },
     "claude/framework/CLAUDE": {
       "base_sha256": "87445df1e338ef31bae3a5e4679f75b7a6bbedfa639b54b903322bfeda3811cd",
-      "sage_version": "1.3.6"
+      "sage_version": "1.3.14"
     }
   },
   "core_skill_receipts": {
     "claude": {
-      "sage_version": "1.3.6",
+      "sage_version": "1.3.14",
       "scope": "project-local"
     },
     "codex": {
-      "sage_version": "1.3.6",
+      "sage_version": "1.3.14",
       "scope": "project-local"
     }
   },
   "dirty_flag": false,
-  "generator_version": "1.3.6",
+  "generator_version": "1.3.14",
   "hook_runtime_hash": {
-    "claude": "sha256:86de61306860e7cbbd7b8d869a164512f9701bc67dbbb4efed9afb5e34bd261f",
-    "codex": "sha256:2552516ace0a1c81f6f1dad10699214fc4187e7edea9d8b98937a9dd56a7350c",
-    "shared": "sha256:f7d0ad754c85bf34ef1ea2b2a4093e66f81f9c9666ab741d34869c751acd7c66"
+    "claude": "sha256:0200b43a0dcaea387677fabb5e3c36f6dc716e4f00ee08900e43ca1a8a982d68",
+    "codex": "sha256:868555ee741c4e08f9a806afe6fd9ec493e0e54c6e7265f08b89a2013d12259f",
+    "shared": "sha256:c1a33b4bc06d6fceba8e705ce1791577c89127616fde7cdc60ecee136620b0c9"
   },
   "host_runtime": "codex",
-  "installed_core_content_hash": "sha256:6c9daed90d7d05c84f43367939a3bbaae4467c6033383d8a06e003a3eb78e945",
+  "installed_core_content_hash": "sha256:48aeb6b075a370f8725d5f7c17b8a92e00874c38647e4a0bc5bd1620836e6d84",
   "installed_hosts": [
     "codex",
     "claude"
   ],
   "installed_instance": true,
   "runtime_api": {
-    "required": 1
+    "required": 3
   },
   "sage_source_commit": "unknown",
-  "sage_version": "1.3.6",
-  "source_core_content_hash": "sha256:6c9daed90d7d05c84f43367939a3bbaae4467c6033383d8a06e003a3eb78e945",
+  "sage_version": "1.3.14",
+  "source_core_content_hash": "sha256:48aeb6b075a370f8725d5f7c17b8a92e00874c38647e4a0bc5bd1620836e6d84",
   "template_version": "1"
 }

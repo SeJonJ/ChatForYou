@@ -69,34 +69,42 @@ MESSAGES = {
     "cycle_state.language_invalid": "{path}: document_language 값이 유효하지 않음 ({language!r})",
     "cycle_declaration_ignored": "[사이클 선언 무시됨] {detail} — 선언 없음으로 진행합니다. "
         "`sage cycle set <stem>` 으로 다시 쓰거나 `sage cycle clear` 로 지우세요.",
+    "hook.compact.incomplete": "[SAGE] 복구 문맥 불완전 — 자동 재개하지 말고 오류를 보고하세요. 현재 workflow와 ASK/STOP을 보존하고 상태를 재확인하세요.",
     "hook.compact.head": "[SAGE] 컨텍스트가 압축됐습니다. 정본은 phase 문서입니다 — 압축 요약과 다르면 문서를 따르세요.",
     "hook.compact.decisions_warning": "- 문서에 적히지 않은 대화 결정은 복구되지 않습니다. 기억나지 않는 결정은 사용자에게 다시 확인하세요.",
-    "hook.compact.next": "- 다음: /sage-team 으로 재진입합니다(codex: $sage-team). 열린 review loop run 은 다시 열지 말고 이어 갑니다.",
+    "hook.compact.next": "- 진행 중이던 SAGE workflow만 복구하세요. 무관한 작업이면 SAGE를 시작하지 마세요. snapshot과 현재 문서·catalog를 검증한 뒤 압축만을 이유로 추가 입력을 요구하지 않고 이어갑니다. 오류·모호성·ASK/STOP은 중단합니다. 명령은 POSIX shell 인용을 사용합니다.",
     "hook.compact.item_failed": "- {item} 확인 실패: {error}",
     "hook.compact.label_loop": "review loop 감사",
     "hook.compact.label_cycle": "사이클",
     "hook.compact.label_snapshot": "context snapshot",
     "hook.compact.cycle_ambiguous": "- 사이클이 모호합니다: {values} — 어느 사이클인지 사용자에게 확인하세요. 확인 전에는 briefing 을 고르지 않습니다.",
-    "hook.compact.cycle_none": "- 선언된 사이클이 없습니다. phase 문서(plan_docs)에서 현재 단계를 확인하세요.",
+    "hook.compact.cycle_none": "- 선언된 사이클이 없습니다. 최근 파일로 고르거나 새 SAGE workflow를 시작하지 말고 현재 작업부터 확인하세요.",
     "hook.compact.cycle": "- 사이클: {stem} (출처: {origin})",
     "hook.compact.origin_env": "env SAGE_CYCLE_STEM",
     "hook.compact.origin_file": "파일 선언 .sage/cycle.json",
     "hook.compact.origin_run": "열린 review loop run",
     "hook.compact.snapshot_none": "- context snapshot 없음 — phase 문서에서 현재 단계를 확인하세요.",
-    "hook.compact.snapshot": "- 최신 snapshot: {path} (완료 {phase} → 다음 {next})",
-    "hook.compact.restore": "  먼저 실행: sage context restore --snapshot {path} → 출력된 briefing 파일을 읽으세요.",
+    "hook.compact.restore_active": "  먼저 실행: sage context restore --active-cycle={stem} → 검증된 briefing과 현재 단계·리뷰를 확인하세요. 옵션이 없으면 엔진과 설치 자산을 갱신하세요.",
     "hook.compact.loop": "- review loop: {run_id} 열림 · run 라운드 {rounds} · 사이클 라운드 {cycle_rounds}/{cap} · 판정 대기: {waiting}",
     "hook.compact.ask_cycle_cap": "ASK CYCLE_CAP(사용자 결정 전 라운드 금지)",
-    "hook.compact.ask_critical_p2": "ASK CRITICAL_P2 — 크리티컬 P2({findings})를 개발자에게 보고하고 지적마다 `decide --finding` 으로 기록",
+    "hook.compact.ask_critical_p2": "ASK CRITICAL_P2 — 최종 미결 Critical P2({findings})를 보고하고 현재 next의 claim 토큰으로 항목마다 `decide --finding` 기록. 부분 결정은 나머지 ASK 유지; 압축은 승인·수정 권한이 아님",
     "hook.compact.wait_stop": "STOP {reason} — sage review-loop next 로 확인한 뒤 close(라운드 추가 금지)",
     "hook.compact.ask_none": "없음 — sage review-loop next 로 판정",
     "hook.compact.loop_none": "- 이 사이클의 열린 review loop run 없음",
-    "hook.compact.ledger": "- 이월 장부: sage review-loop ledger show --cycle-stem {stem}",
+    "hook.compact.ledger": "- 이월 장부: sage review-loop ledger show --cycle-stem={stem}",
 }
 
 # 판정 문장이 아니라 그 문장을 **감싸는 조각**이다. message_key 와 섞으면 build-time oracle
 # (core 가 낼 수 있는 key 집합과의 대조)이 조각까지 message_key 로 세어 무너진다.
 FRAGMENTS = {
+    'hook.loop_audit.terminal_contract_invalid': 'run {run_id}의 중단 terminal 계약이 유효하지 않습니다',
+    'hook.loop_audit.critical_policy_invalid': 'run {run_id}의 Critical 정책/확인 증거가 유효하지 않습니다: {evidence}',
+    "hook.overlay_delivery.repair_profile": "[SAGE overlay] {issue}\n외부 터미널에서 현재 프로젝트의 `sage generate --kind hook --write --target {target}`를 실행해 profile 산출물을 다시 생성하세요. 기존 설치 host를 유지하며, 양쪽 host를 쓰는 설치는 both를 선택하세요. 이후 렌더 동기화가 필요하면 외부에서 `sage sync-overlays`를 실행한 뒤 다시 요청하세요.",
+    "hook.overlay_delivery.repair_render": "[SAGE overlay] {issue}\n현재 프로젝트에서 `sage sync-overlays`로 동기화한 뒤 다시 요청하세요.",
+    "hook.overlay_delivery.repair_upgrade": "[SAGE overlay] {issue}\n구형 공유 지침을 보존했습니다. 외부 터미널에서 현재 프로젝트의 `sage upgrade --apply`로 CORE와 hook runtime을 함께 업그레이드한 뒤 다시 요청하세요.",
+    "hook.overlay.context_upgrade_required": "{id}의 구형 공유 추가 지침을 보존했습니다. 설치된 CORE와 hook runtime에 문맥 catalog 전달 지원이 함께 필요합니다. 함께 업그레이드한 뒤 다시 시도하세요.",
+    "hook.overlay_delivery.input_error": "[SAGE overlay] {issue}\n외부 터미널/에디터에서 입력·설치를 고친 뒤 다시 요청하세요.",
+    "hook.overlay_delivery.recoverable_input_error": "[SAGE overlay] {issue}\n문제 파일·원인을 확인하고 사용자가 내용을 조정한 뒤 다시 요청하세요. 읽기·진단·허용된 원문 수리는 계속할 수 있습니다.",
     # 판정 줄에 이어 붙는 해소 안내. 본문만 번역하고 이걸 두면 en 출력의 절반이
     # 한국어로 남아, 번역하지 않은 것보다 읽기 어려운 줄이 된다.
     # key 는 `hint.<message_key>` 규약이다 — 표를 한 벌 더 두지 않기 위해서다.
@@ -252,7 +260,7 @@ FRAGMENTS = {
     "hook.entry.compiled_profile_unreadable": "컴파일된 프로필을 읽지 못했습니다 ({path})",
     "hook.entry.profile_not_mapping": "프로필 최상위는 객체(mapping)여야 합니다.",
     "hook.entry.raw_risk_type": "프로필의 raw risk 필드 타입이 잘못됐습니다",
-    "hook.entry.profile_pair_mismatch": "project-profile.yaml 과 project-profile.json 이 다릅니다. `sage generate` 를 다시 실행하세요.",
+    "hook.entry.profile_pair_mismatch": "project-profile.yaml 과 project-profile.json 이 다릅니다. 현재 프로젝트의 외부 터미널에서 `sage generate --kind hook --write --target <claude|codex|both>`를 실행하세요. 기존 설치 host를 유지하고 양쪽 host를 쓰는 설치는 both를 선택하세요. 이후 렌더 동기화가 필요하면 외부에서 `sage sync-overlays`를 실행한 뒤 다시 요청하세요.",
     "hook.entry.stop_retry_pass": "[sage-hook] {hook} 재시도(stop_hook_active) — 프로필 문제로 차단하지 않고 통과: {detail}",
     "hook.entry.core_load_failed": "⛔ [sage-hook] hook 코어를 로드하지 못했습니다 ({path})",
     "hook.entry.dispatch_failed": "⛔ [sage-hook] hook dispatch 에 실패했습니다 ({hook})",

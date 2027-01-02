@@ -22,6 +22,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install project SAGE runtime
+        run: |
+          version=$(awk '$1 == "required_version:" { print $2; exit }' sage/project-profile.yaml)
+          test -n "$version"
+          python -m pip install "sage-harness[schema]==$version"
+
       - name: 'Run hook regression tests'
         run: |
           bash scripts/test-claude-hooks.sh
@@ -31,6 +41,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install project SAGE runtime
+        run: |
+          version=$(awk '$1 == "required_version:" { print $2; exit }' sage/project-profile.yaml)
+          test -n "$version"
+          python -m pip install "sage-harness[schema]==$version"
 
       - name: 'Run Codex hook regression tests'
         run: |
